@@ -78,6 +78,7 @@ patch that no longer applies is refreshed against the current recipe
 | `runtime/occ-build-revision.patch` | Drops the empty default on `ARG OCC_BUILD_REVISION` in the runtime stage | A global revision `ARG` in the recipe |
 | `controller/context-patches.patch` | Applies `deploy/konflux/patches/*.patch` before any stage reads the manifests (dormant; the directory holds none today) | An optional extra-patches hook in the recipe |
 | `runtime/konflux-labels.patch` | Red Hat labels at the end of the recipe's final stage (avoids one extra full-image materialization before the squash) | Stays downstream |
+| `runtime/yarn-ownership-guard.patch` | Guards the upstream Yarn-distribution chown for bases without a Yarn distribution (the Hummingbird HI runtime base ships none, so `${YARN_VERSION:?}` fails the build) | Upstream guarding the chown for bases without a Yarn distribution |
 | `controller/console-theme.patch` | Installs the fork's default console theme in both final stages | An optional theme hook in the recipe |
 | `controller/occ-build-revision.patch` | Drops the empty default on `ARG OCC_BUILD_REVISION` in the `console-build` stage | A global revision `ARG` in the recipe |
 
