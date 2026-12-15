@@ -1,3 +1,4 @@
+import type { BindingTarget } from "./ports/platform-read-view.ts";
 import type { GitHubAssignment, RepositoryPicker } from "./live-repository-policy.ts";
 import type { GitHubRepositoryUpdate } from "./github-administration.ts";
 import type { CredentialSourceManagementMetadata } from "./credential-source-metadata.ts";
@@ -265,7 +266,7 @@ export class OpenClawController {
   async getNamespaceAgentCapabilities(
     principalId: string,
     namespaceId: string,
-  ): Promise<Readonly<Omit<InstallationCapabilities, "agentProvisioning">>> {
+  ): Promise<Readonly<InstallationCapabilities>> {
     return this.composition.installationCapabilityQueries.getNamespaceAgentCapabilities(
       principalId,
       namespaceId,
@@ -286,8 +287,12 @@ export class OpenClawController {
     return this.composition.namespaces.getNamespace(principalId, namespaceId);
   }
 
-  async listIAMRoles(principalId: string, namespaceId: string): Promise<readonly Readonly<Role>[]> {
-    return this.composition.iamPolicy.listIAMRoles(principalId, namespaceId);
+  async listIAMRoles(
+    principalId: string,
+    namespaceId: string,
+    ids?: readonly string[],
+  ): Promise<readonly Readonly<Role>[]> {
+    return this.composition.iamPolicy.listIAMRoles(principalId, namespaceId, ids);
   }
 
   async createIAMRole(principalId: string, input: CreateIAMRoleInput): Promise<Readonly<Role>> {
@@ -314,8 +319,9 @@ export class OpenClawController {
   async listIAMAccessBindings(
     principalId: string,
     namespaceId: string,
+    target?: BindingTarget,
   ): Promise<readonly Readonly<AccessBinding>[]> {
-    return this.composition.iamPolicy.listIAMAccessBindings(principalId, namespaceId);
+    return this.composition.iamPolicy.listIAMAccessBindings(principalId, namespaceId, target);
   }
 
   /**
@@ -1858,6 +1864,14 @@ export class OpenClawController {
       expectedVersion,
       additions,
     );
+  }
+
+  /** Check only the policy grant after the caller has read the Agent. */
+  canReadAgentSandboxPolicy(
+    principalId: string,
+    agent: Pick<Agent, "id" | "namespaceId">,
+  ): Promise<boolean> {
+    return this.composition.sandboxPolicyOperations.canReadAgentSandboxPolicy(principalId, agent);
   }
 
   async getAgentSandboxPolicy(
