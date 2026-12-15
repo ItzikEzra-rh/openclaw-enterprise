@@ -14,9 +14,16 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 const work = process.argv[2]
-const { sha256, times } = JSON.parse(readFileSync('/tmp/release-times.json'))
-const digest = createHash('sha256').update(readFileSync('pnpm-lock.yaml')).digest('hex')
-if (digest !== sha256) throw Error('Refresh npm publication times for pnpm-lock.yaml')
+const { sha256, workspaceSha256, approvalsSha256, times } = JSON.parse(readFileSync('/tmp/release-times.json'))
+for (const [path, expected] of [
+  ['pnpm-lock.yaml', sha256],
+  ['pnpm-workspace.yaml', workspaceSha256],
+  ['/tmp/release-age-approvals.json', approvalsSha256],
+]) {
+  if (createHash('sha256').update(readFileSync(path)).digest('hex') !== expected) {
+    throw Error(path + ' changed. Review the controller pins-refresh PR or run python3 deploy/konflux/release-times.py --write')
+  }
+}
 // Seed only npm time fields in pnpm 11's metadata cache. pnpm itself
 // must verify the original lockfile before recording a policy result.
 for (const [name, time] of Object.entries(times)) {

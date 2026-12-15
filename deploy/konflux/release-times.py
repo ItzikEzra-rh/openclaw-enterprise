@@ -30,13 +30,43 @@ def minimum_age(policy):
     return timedelta(minutes=minutes)
 
 
-def reject_exclusions(policy):
-    if policy.get("minimumReleaseAgeExclude"):
-        raise ValueError(f"Unapproved minimumReleaseAgeExclude: {policy['minimumReleaseAgeExclude']!r}. "
-                         "Remove the exclusion before refreshing the controller.")
+# Only stable, fully specified npm versions. Never pass a range, tag or glob
+# through to pnpm, even if copied verbatim into the downstream file.
+PIN = re.compile(r"(?:@[a-z0-9_.-]+/)?[a-z0-9_.-]+@(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
 
 
-def validate_times(name, versions, data, cutoff, age):
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate field in release-age-approvals.json")
+    return fields
+
+
+def reviewed_pins(policy, approvals, packages):
+    exclusions = policy.get("minimumReleaseAgeExclude", [])
+    if not isinstance(exclusions, list) or not isinstance(approvals, dict):
+        raise ValueError("Expected a list of exclusions and a downstream approval map")
+    for pin in [*exclusions, *approvals]:
+        if not isinstance(pin, str) or not PIN.fullmatch(pin):
+            raise ValueError(f"Expected an exact package@version, got {pin!r}")
+    if len(set(exclusions)) != len(exclusions):
+        raise ValueError("Duplicate minimumReleaseAgeExclude entry")
+    for pin, record in approvals.items():
+        if (not isinstance(record, dict) or set(record) != {"integrity", "reason"}
+                or not isinstance(record["reason"], str) or not record["reason"].strip()
+                or not isinstance(record["integrity"], str)
+                or not re.fullmatch(r"sha512-[A-Za-z0-9+/]{86}==", record["integrity"])):
+            raise ValueError(f"Invalid downstream approval for {pin}: require SHA-512 integrity and reason")
+    for pin in exclusions:
+        if pin not in packages:
+            raise ValueError(f"Unapproved exclusion {pin}: missing from lockfile")
+        if pin in approvals and approvals[pin]["integrity"] != packages[pin]["resolution"]["integrity"]:
+            raise ValueError(f"Downstream approval integrity mismatch for {pin}")
+    # An approval left behind when upstream removes an exclusion has no effect.
+    return set(exclusions).intersection(approvals)
+
+
+def validate_times(name, versions, data, cutoff, age, approved=frozenset()):
     times = {}
     for version, integrity in versions.items():
         if not integrity or data["versions"][version]["dist"]["integrity"] != integrity:
@@ -47,14 +77,17 @@ def validate_times(name, versions, data, cutoff, age):
         published = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
         if published.tzinfo is None:
             raise ValueError(f"Missing publication timezone for {name}@{version}")
-        if published > cutoff:
+        if published > cutoff + age:
+            raise ValueError(f"Future publication time for {name}@{version}")
+        # The exception has no effect once the normal cutoff is reached.
+        if published > cutoff and f"{name}@{version}" not in approved:
             eligible = (published + age).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
             raise ValueError(f"{name}@{version} published {timestamp}, earliest eligible {eligible}")
         times[version] = timestamp
     return times
 
 
-def lookup(name, versions, cutoff, age):
+def lookup(name, versions, cutoff, age, approved):
     if not re.fullmatch(r"(@[a-z0-9_.-]+/)?[a-z0-9_.-]+", name):
         raise ValueError(name)
     url = "https://registry.npmjs.org/" + name.replace("/", "%2f")
@@ -67,23 +100,43 @@ def lookup(name, versions, cutoff, age):
             if attempt == 2:
                 raise
             time.sleep(2**attempt)
-    return name, validate_times(name, versions, data, cutoff, age)
+    return name, validate_times(name, versions, data, cutoff, age, approved)
 
 
-def generate(lock, policy):
+def generate(lock, workspace, approval_file, *, policy_only=False):
     now = datetime.now(timezone.utc)
-    # Diagnose young versions even when upstream also added an exclusion.
-    # No exclusion can authorize generating either file.
+    policy = yaml.safe_load(workspace)
     age = minimum_age(policy)
+    entries = yaml.safe_load(lock)["packages"]
+    approvals = json.loads(approval_file, object_pairs_hook=unique_fields)
+    approved = reviewed_pins(policy, approvals, entries)
+    if approved and age != timedelta(days=7):
+        raise ValueError("Downstream exceptions cannot override a stricter workspace minimum")
+    missing = set(policy.get("minimumReleaseAgeExclude", [])) - approved
+    if missing:
+        message = (f"Unapproved upstream exclusions: {', '.join(sorted(missing))}. "
+                   "Request downstream review of release-age-approvals.json.")
+        # Keep the sync PR check offline. Include eligibility in refresh diagnostics.
+        if not policy_only:
+            for pin in sorted(missing):
+                name, version = pin.rsplit("@", 1)
+                try:
+                    lookup(name, {version: entries[pin]["resolution"]["integrity"]}, now - age, age, set())
+                except ValueError as error:
+                    message += f"\n{error}"
+        raise ValueError(message)
+    if policy_only:
+        return
     packages = {}
-    for key, entry in yaml.safe_load(lock)["packages"].items():
+    for key, entry in entries.items():
         name, version = key.rsplit("@", 1)
         packages.setdefault(name, {})[version] = entry["resolution"]["integrity"]
     with ThreadPoolExecutor(max_workers=8) as pool:
-        times = dict(pool.map(lambda item: lookup(*item, now - age, age), packages.items()))
-    reject_exclusions(policy)
-    return json.dumps({"sha256": hashlib.sha256(lock).hexdigest(), "times": times},
-                      sort_keys=True, indent=2) + "\n"
+        times = dict(pool.map(lambda item: lookup(*item, now - age, age, approved), packages.items()))
+    return json.dumps({"sha256": hashlib.sha256(lock).hexdigest(),
+                       "workspaceSha256": hashlib.sha256(workspace).hexdigest(),
+                       "approvalsSha256": hashlib.sha256(approval_file).hexdigest(),
+                       "times": times}, sort_keys=True, indent=2) + "\n"
 
 
 if __name__ == "__main__":
@@ -94,18 +147,18 @@ if __name__ == "__main__":
     mode.add_argument("--check-policy", action="store_true", help="validate workspace policy only")
     args = parser.parse_args()
     target = Path("prefetch-input/oce-controller")
-    policy = yaml.safe_load(Path("pnpm-workspace.yaml").read_text())
     try:
-        if args.check_policy:
-            minimum_age(policy)
-            reject_exclusions(policy)
-            sys.exit(0)
+        workspace = Path("pnpm-workspace.yaml").read_bytes()
+        approvals = (target / "release-age-approvals.json").read_bytes()
         lock = Path("pnpm-lock.yaml").read_bytes()
+        if args.check_policy:
+            generate(lock, workspace, approvals, policy_only=True)
+            sys.exit(0)
         stale = args.check and (target / "pnpm-lock.yaml").read_bytes() != lock
         if stale:
             print("Root pnpm-lock.yaml differs from the frozen controller copy after a dependency "
                   "change. Checking whether a refresh is eligible.", file=sys.stderr)
-        snapshot = generate(lock, policy)
+        snapshot = generate(lock, workspace, approvals)
         if args.check:
             if stale or (target / "release-times.json").read_bytes() != snapshot.encode():
                 raise ValueError("Frozen controller inputs are stale. Regenerate both files.")

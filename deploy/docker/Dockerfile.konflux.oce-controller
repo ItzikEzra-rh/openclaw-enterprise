@@ -76,7 +76,7 @@ COPY packages/utils/package.json packages/utils/package.json
 # Buildah needs the tool pins declared again in the dependencies stage.
 ARG PNPM_OCE_VERSION
 ARG PNPM_OCE_SHA512
-COPY deploy/konflux/oce-controller/prepare-store.sh prefetch-input/oce-controller/release-times.json /tmp/
+COPY deploy/konflux/oce-controller/prepare-store.sh prefetch-input/oce-controller/release-times.json prefetch-input/oce-controller/release-age-approvals.json /tmp/
 # prepare-store.sh uses --no-optional to exclude drizzle-kit and esbuild.
 RUN /bin/bash -euo pipefail <<'EOF'
 test "$(node -p 'require("./package.json").packageManager')" = "pnpm@${PNPM_OCE_VERSION}+sha512.${PNPM_OCE_SHA512}"

@@ -24,10 +24,12 @@ the unchanged copy with `--offline --frozen-lockfile --prod --no-optional
 
 Hermeto does not include npm publication dates. The builder seeds only
 pnpm 11's full metadata time fields from `release-times.json`, bound to
-the lockfile SHA-256. pnpm probes abbreviated metadata even in offline mode,
+the SHA-256 digests of the frozen lock, workspace and downstream approvals.
+Regenerate the snapshot after any edit to these files, including formatting.
+pnpm probes abbreviated metadata even in offline mode,
 so the script directs those probes to a closed loopback port. pnpm checks
-the workspace's strict seven-day policy itself. Missing or recent dates fail
-the install. No verification receipt is supplied. CI independently regenerates
+the workspace's strict seven-day policy itself. Missing dates and
+unapproved young releases block the build. No verification receipt is supplied. CI independently regenerates
 the snapshot from npm and checks every locked integrity. Require this check
 before merging and review the cache format on pnpm upgrades.
 
@@ -102,8 +104,8 @@ A root lock change can leave the controller build blocked until the
 merges. Review and merge that PR promptly for daily delivery.
 
 For a young dependency, check the reported package and earliest eligible UTC
-time. Resolve any upstream exclusions separately. The controller rejects
-all exclusions, including exact versions. After the blocker clears, wait for
+time. See the downstream review process below for urgent fixes.
+After the blocker clears, wait for
 the daily retry or start a refresh manually.
 
 ```sh
@@ -127,3 +129,36 @@ on `main`. The PMT source is `agentic-base-images/main/config.yaml` in
 Keep `hermetic: "false"` in PMT and both runs during preparation. Verify the
 controller builds before enabling network isolation in a separate PMT change.
 Regenerate the runs and validate both architectures with `hermetic: "true"`.
+
+## Downstream approval for urgent dependency fixes
+
+The controller defaults to seven days with strict enforcement and requires
+a publication date for every locked version. An upstream exception alone
+cannot authorize a refresh. The refresh job never writes
+[`release-age-approvals.json`](../../../prefetch-input/oce-controller/release-age-approvals.json).
+Keep this downstream file empty (`{}`) unless a specific fix needs review.
+
+1. Verify the upstream change and advisory. The workspace must already list
+   the exact stable `name@major.minor.patch` (scoped names are supported)
+   under `minimumReleaseAgeExclude`. Ranges, wildcards and tags fail.
+2. In a downstream PR, add that exact key to the approvals file with an
+   object containing `integrity` (the full locked SHA-512 SRI string) and
+   `reason` (the advisory or issue and why the fix cannot wait). Verify the
+   tarball integrity against npm independently. Do not add an exception to
+   the workspace to make a failing refresh pass.
+3. Run `python3 deploy/konflux/release-times.py --write` and then
+   `python3 deploy/konflux/release-times.py --check`. Include the generated
+   snapshot and frozen lock if changed. Have a downstream maintainer review
+   the exact version, integrity and justification before merging. The approval file must be maintained
+   through downstream PR review. The generator validates file contents and
+   does not authenticate GitHub reviewers.
+4. The waiver affects only the age check before publication plus seven days.
+   Registry integrity, actual publication dates, all other dependencies and
+   the frozen offline install remain mandatory. A stricter workspace minimum
+   cannot be waived. Remove the record when upstream drops the exclusion
+   and regenerate the snapshot. A leftover approval alone has no effect.
+
+To revoke early, remove the approval. While upstream still requests that
+exception, refresh will fail closed until the workspace exclusion is removed
+or a reviewed approval is restored. Changing an approval or workspace without
+refreshing invalidates the snapshot used by the builder.
