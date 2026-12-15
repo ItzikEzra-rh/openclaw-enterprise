@@ -76,9 +76,10 @@ patch that no longer applies is refreshed against the current recipe
 | `runtime/openclaw-fork-patches.patch` | Applies `deploy/konflux/openclaw-patches/*.patch` to the OpenClaw source | An optional extra-patches hook in the recipe |
 | `runtime/bridge-tests-in-build.patch` | Bind-mounts the `openclaw-bridge-tests` stage into the packaging `RUN`, forcing the tests to build | None expected; stays downstream |
 | `runtime/occ-build-revision.patch` | Drops the empty default on `ARG OCC_BUILD_REVISION` in the runtime stage | A global revision `ARG` in the recipe |
-| `controller/context-patches.patch` | Applies `deploy/konflux/patches/*.patch` before any stage reads the manifests (dormant; the directory holds none today) | An optional extra-patches hook in the recipe |
+| `controller/context-patches.patch` | Applies [install manifest patches](patches/README.md) before copying the frozen lock and workspace policy | An optional extra-patches hook in the recipe |
 | `runtime/konflux-labels.patch` | Red Hat labels at the end of the recipe's final stage (avoids one extra full-image materialization before the squash) | Stays downstream |
 | `runtime/yarn-ownership-guard.patch` | Guards the upstream Yarn-distribution chown for bases without a Yarn distribution (the Hummingbird HI runtime base ships none, so `${YARN_VERSION:?}` fails the build) | Upstream guarding the chown for bases without a Yarn distribution |
+| `controller/bootstrap-offline.patch` | Builds a pnpm store from Hermeto archives and installs with the original lockfile and release-age policy, excluding optional dependencies | Upstream supporting an offline store and policy cache |
 | `controller/console-theme.patch` | Installs the fork's default console theme in both final stages | An optional theme hook in the recipe |
 | `controller/occ-build-revision.patch` | Drops the empty default on `ARG OCC_BUILD_REVISION` in the `console-build` stage | A global revision `ARG` in the recipe |
 
@@ -91,8 +92,9 @@ The `HI_*` digest lines in the committed Dockerfiles are the source of truth.
 MintMaker bumps them there, like any Konflux Dockerfile
 (`.github/renovate.json` matches `deploy/docker/Dockerfile.konflux.oce-*`). On
 regeneration the generator reads the committed values back and substitutes them
-for the seeds in the `.args` files, so a bump needs no other change and
-`--check` stays green. The `.args` files declare the names and hold only the
+for the seeds in the `.args` files. Assembly checks do not validate the RPM
+transaction. After a controller `HI_BUILDER` bump, [regenerate the RPM lock](oce-controller/OFFLINE.md#refresh)
+and commit any changes for both architectures. The `.args` files declare the names and hold only the
 initial seed. Automerge stays off for these images until a Konflux build gates
 the updates.
 
@@ -105,12 +107,27 @@ the recipe must regenerate byte for byte.
 
 ## Build locally
 
+The controller's PR and push PipelineRuns prefetch locked RPMs and tool
+tarballs plus workspace archives. The recipe populates the pnpm store and
+installs offline with the original frozen lockfile and seven-day policy on
+amd64 and arm64. During rollout, Konflux still permits network access
+(`hermetic: "false"`). Enable network isolation separately after validating
+the prefetched inputs on both architectures. Source image packaging uses the
+original Hermeto artifact without the temporary pnpm store.
+
+The local controller build disables networking after prefetch. To reuse inputs,
+set `CONTROLLER_PREFETCH_DIR`. See the [controller build guide](oce-controller/OFFLINE.md)
+for prerequisites, input reuse and lockfile updates.
+
+The runtime still sets `hermetic: "false"` and downloads dependencies during
+the image build.
+
 ```sh
-deploy/konflux/build-local.sh oce-controller   # about a minute
+deploy/konflux/build-local.sh oce-controller
 deploy/konflux/build-local.sh oce-runtime      # about 45 minutes
 ```
 
-The script builds with podman as the PipelineRuns do, then runs the smoke test.
+The local script builds with Podman and then runs the smoke test.
 `deploy/konflux/<image>/build-args.conf` supplies the build's `build-args-file`
 parameter: the pins, the base selection (`BUILD_BASE`, `SLIM_BUILD_BASE` for the
 runtime, `RUNTIME_BASE`, and the controller's inert `NODE_BASE_IMAGE`),
@@ -137,7 +154,13 @@ kept here by hand.
 ## Upstream syncs
 
 `.github/workflows/konflux-oce-pins-refresh.yml` runs `refresh-pins.sh` after
-every push to main, daily, and on demand. It refreshes the derived pins,
+every push to main, daily, and on demand. It copies the workspace lock and
+regenerates [controller publication times](oce-controller/OFFLINE.md#refresh)
+from npm in the same PR. A missing timestamp, integrity mismatch or release
+younger than the workspace minimum blocks the pair. The job keeps other
+changes in draft or fails when there is no diff. The next daily run retries.
+
+It refreshes the derived pins,
 records the upstream commit of the latest sync in `OCE_UPSTREAM_COMMIT` in both
 build-args files, regenerates the Dockerfiles with `assemble.py`, then opens or
 updates one pull request from the `konflux/oce-pins-refresh` branch. Every sync
@@ -149,23 +172,3 @@ patch is refreshed in a separate pull request (see
 pull request once main has the pins. Pushes made with the workflow token start
 no workflows, so the job dispatches the pins check on its branch, and the
 Konflux builds on that pull request may need a maintainer to close and reopen it.
-
-## The upstream merge on this branch
-
-This branch merges `upstream/main` through
-[0665130550](https://github.com/openclaw/openclaw-enterprise/commit/066513055089a6f5f3123afedfd881fd00e3934d),
-which contains the merged [PR 8532](https://github.com/openclaw/openclaw-enterprise/pull/8532)
-(build the controller and runtime images on a base other than Debian), and
-records that upstream commit in `OCE_UPSTREAM_COMMIT` in both build-args.conf
-files. The merge took the recipes as upstream wrote them, dropping the fork's
-old in-recipe edits the same way the assembly's recipe-patch mechanism now owns
-that content. The next regular sync after this lands merges cleanly: the
-upstream content is identical on both sides.
-
-## Status
-
-The builds are not hermetic yet (`hermetic: "false"`): they download pnpm
-(through corepack, verified against the `packageManager` hashes), the OpenClaw
-source, tini, gh, matrix-sdk-crypto and the dependency trees during the build.
-Hermetic builds need RPM lockfiles, a Hermeto generic lockfile for the
-tarballs, and prefetchable OCE and OpenClaw dependency closures.

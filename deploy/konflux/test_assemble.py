@@ -278,9 +278,47 @@ class ControllerPatchTests(PatchTests):
         )
         source = Path("deploy/konflux/patches")
         source.mkdir(parents=True)
-        (source / "carry.patch").write_text("whatever\n")
+        Path("package.json").write_text('{"private":true}\n')
+        (source / "carry.patch").write_text(
+            git_patch("package.json", "true", "false", base='{"private":true}\n')
+        )
         output = self.generated()
         self.assertIn("ARG RECIPE_LEADING=patched\n", output)
+
+    def test_context_patches_reject_frozen_inputs_even_in_a_mixed_patch(self):
+        source = Path("deploy/konflux/patches")
+        source.mkdir(parents=True)
+        Path("package.json").write_text("old\n")
+        for name in ("pnpm-lock.yaml", "pnpm-workspace.yaml", "other/package.json"):
+            with self.subTest(name=name):
+                target = Path(name)
+                target.parent.mkdir(exist_ok=True)
+                target.write_text("old\n")
+                (source / "carry.patch").write_text(
+                    git_patch("package.json", "old", "new", base="old\n")
+                    + git_patch(name, "old", "new", base="old\n")
+                )
+                with self.assertRaises(assemble.AssemblyError) as error:
+                    self.generated()
+                self.assertIn("carry.patch", str(error.exception))
+                self.assertIn(name, str(error.exception))
+
+    def test_context_patches_apply_in_order_without_editing_checkout(self):
+        source = Path("deploy/konflux/patches")
+        source.mkdir(parents=True)
+        target = Path("apps/controller/package.json")
+        target.parent.mkdir(parents=True)
+        target.write_text("old\n")
+        (source / "02.patch").write_text(
+            git_patch(str(target), "middle", "new", base="middle\n")
+        )
+        with self.assertRaisesRegex(assemble.AssemblyError, "02.patch"):
+            self.generated()
+        (source / "01.patch").write_text(
+            git_patch(str(target), "old", "middle", base="old\n")
+        )
+        self.generated()
+        self.assertEqual(target.read_text(), "old\n")
 
 
 class DigestRoundTripTests(AssemblyFixture):

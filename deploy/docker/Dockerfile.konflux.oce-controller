@@ -1,6 +1,6 @@
 # Our build arguments, ahead of the recipe's leading ARG lines. MintMaker bumps the
 # digest values in the committed Dockerfile; deploy/konflux/assemble.py carries the
-# committed values back here on regeneration, so a bump needs no other change.
+# committed values back here on regeneration. Recheck the RPM lock after HI_BUILDER changes.
 ARG HI_RUNTIME=registry.access.redhat.com/hi/nodejs:24@sha256:1b25b3e16db5e2affd0d4a4cc62a07cf5a9d05e0decbad7510bce9140b437b20
 ARG HI_BUILDER=registry.access.redhat.com/hi/nodejs:24-builder@sha256:e3cd1f493389e2c79fb866e88ac281a1e3332a6d122f25ac3e85945cdebab8f5
 # The pipeline passes OCE_COMMIT={{revision}}; map it onto the revision the recipe
@@ -19,19 +19,30 @@ ARG RUNTIME_BASE=debian-runtime-base
 FROM ${HI_BUILDER} AS hummingbird-build-base
 USER 0
 ENV COREPACK_HOME=/opt/corepack
+ENV PATH=/opt/oce-tools/node_modules/.bin:${PATH}
 ARG COREPACK_VERSION=0.37.0
-ARG COREPACK_SHA256=6d6d915f2ff791d251248003ba839842735be525adec278f7058755c51f5ef60
+# Konflux mounts Hermeto's repository configuration for signed RPMs in /etc/yum.repos.d.
 RUN dnf install -y --setopt=install_weak_deps=False --setopt=tsflags=nodocs git-core tar gzip \
     && dnf clean all
-# Pin corepack itself: npm install -g corepack tracks the moving latest tag, so
-# two builds of one commit could run different code. The packageManager hashes
-# verify pnpm, not corepack.
+# Support both the original checkout locally and Hermeto-injected npm URLs
+# on Konflux by priming the cache with the same integrity-checked archives.
+COPY prefetch-input/oce-controller/npm/package*.json /opt/oce-tools/
+ARG PNPM_OCE_VERSION
+ARG PNPM_OCE_SHA512
 RUN /bin/bash -euo pipefail <<'EOF'
-curl -fsSL --retry 6 --retry-all-errors "https://registry.npmjs.org/corepack/-/corepack-${COREPACK_VERSION}.tgz" -o /tmp/corepack.tgz
-echo "${COREPACK_SHA256}  /tmp/corepack.tgz" | sha256sum --check --strict
-npm install -g /tmp/corepack.tgz
-rm /tmp/corepack.tgz
-corepack --version | grep -qx "${COREPACK_VERSION}"
+cd /opt/oce-tools
+tools=/prefetch/output/deps/npm
+pnpm_tar="$tools/pnpm-${PNPM_OCE_VERSION}.tgz"
+echo "${PNPM_OCE_SHA512}  $pnpm_tar" | sha512sum --check --strict
+export npm_config_cache=/tmp/oce-npm-cache
+npm cache add --offline --ignore-scripts "$tools/corepack-${COREPACK_VERSION}.tgz" "$pnpm_tar"
+npm ci --offline --ignore-scripts --no-audit --no-fund
+rm -rf "$npm_config_cache"
+# Both packages expose pnpm and pnpx. Never let corepack fetch another CLI.
+ln -sf ../pnpm/bin/pnpm.mjs node_modules/.bin/pnpm
+ln -sf ../pnpm/bin/pnpx.mjs node_modules/.bin/pnpx
+test "$(corepack --version)" = "$COREPACK_VERSION"
+test "$(pnpm --version)" = "$PNPM_OCE_VERSION"
 EOF
 # The builder image ships no node user; recipe targets that build on the base
 # and switch to it (the controller development target) need it to exist.
@@ -54,31 +65,23 @@ RUN apt-get update --error-on=any && apt-get upgrade -y && rm -rf /var/lib/apt/l
 FROM ${BUILD_BASE} AS dependencies
 WORKDIR /app
 RUN node -e 'const [major, minor, patch] = process.versions.node.split(".").map(Number); if (major !== 24 || minor < 22 || (minor === 22 && patch < 1)) throw new Error(`Select a Node.js 24.22.1+ base image in the 24 series; found ${process.version}.`);'
-COPY LICENSE package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY LICENSE package.json pnpm-workspace.yaml ./
+COPY prefetch-input/oce-controller/pnpm-lock.yaml ./
 COPY apps/controller/package.json apps/controller/package.json
 COPY packages/audit/package.json packages/audit/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 COPY packages/iam/package.json packages/iam/package.json
 COPY packages/occ/package.json packages/occ/package.json
 COPY packages/utils/package.json packages/utils/package.json
-RUN --mount=type=secret,id=corepack-env,required=false \
-    --mount=type=secret,id=build-ca,required=false \
-    set -eu; \
-    if [ -f /run/secrets/build-ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca; fi; \
-    COREPACK_ENV_FILE=/run/secrets/corepack-env corepack pnpm --version
-# --no-optional: better-auth declares drizzle-kit as an optional peer, and pnpm
-# resolves it from the root devDependencies, so a --prod install still ships
-# drizzle-kit with three esbuild Go binaries. The controller never loads them,
-# and image vulnerability scans block their Go standard library CVEs. A future
-# dependency that needs an optional dependency at image runtime is not covered
-# by the route-schema precompilation below: it must declare the package as a
-# regular dependency or revisit this flag.
-RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=false \
-    --mount=type=secret,id=build-ca,required=false \
-    set -eu; \
-    if [ -f /run/secrets/build-ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca; fi; \
-    COREPACK_ENABLE_NETWORK=0 \
-    corepack pnpm install --frozen-lockfile --prod --no-optional --ignore-scripts
+# Buildah needs the tool pins declared again in the dependencies stage.
+ARG PNPM_OCE_VERSION
+ARG PNPM_OCE_SHA512
+COPY deploy/konflux/oce-controller/prepare-store.sh prefetch-input/oce-controller/release-times.json /tmp/
+# prepare-store.sh uses --no-optional to exclude drizzle-kit and esbuild.
+RUN /bin/bash -euo pipefail <<'EOF'
+test "$(node -p 'require("./package.json").packageManager')" = "pnpm@${PNPM_OCE_VERSION}+sha512.${PNPM_OCE_SHA512}"
+bash /tmp/prepare-store.sh
+EOF
 
 # Fail the build rather than ship the optional tree the flag above keeps out:
 # drizzle-kit with its helpers, and esbuild with the @esbuild platform

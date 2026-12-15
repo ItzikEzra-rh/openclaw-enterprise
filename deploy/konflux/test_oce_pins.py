@@ -1,4 +1,7 @@
+import base64
+from datetime import datetime, timedelta, timezone
 import importlib.util
+import json
 import os
 import tempfile
 import unittest
@@ -8,6 +11,91 @@ HERE = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("oce_pins", HERE / "oce_pins.py")
 pins = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(pins)
+
+
+release_spec = importlib.util.spec_from_file_location("release_times", HERE / "release-times.py")
+release_times = importlib.util.module_from_spec(release_spec)
+release_spec.loader.exec_module(release_times)
+
+
+class ControllerReleaseAgeTests(unittest.TestCase):
+    now = datetime(2026, 12, 14, 12, tzinfo=timezone.utc)
+    policy = {
+        "minimumReleaseAge": 10080,
+        "minimumReleaseAgeStrict": True,
+        "minimumReleaseAgeIgnoreMissingTime": False,
+    }
+
+    def test_age_boundary_and_integrity(self):
+        cutoff = self.now - release_times.minimum_age(self.policy)
+        versions = {"1.0.0": "sha512-example"}
+        metadata = {"versions": {"1.0.0": {"dist": {"integrity": "sha512-example"}}}}
+        dates = {"1.0.0": "2026-12-07T12:00:00.000Z"}
+        metadata["time"] = dates
+        self.assertEqual(release_times.validate_times("pkg", versions, metadata, cutoff, timedelta(days=7)), dates)
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            release_times.validate_times("pkg", {"1.0.0": "sha512-other"}, metadata, cutoff, timedelta(days=7))
+        for invalid in ({}, {"1.0.0": "2026-12-07T12:00:00.001Z"}, {"1.0.0": "invalid"}):
+            with self.subTest(times=invalid), self.assertRaises(ValueError):
+                release_times.validate_times("pkg", versions, dict(metadata, time=invalid), cutoff, timedelta(days=7))
+
+    def test_cross_spawn_eligibility(self):
+        data = {"versions": {"7.1.2": {"dist": {"integrity": "sha512-example"}}},
+                "time": {"7.1.2": "2026-11-29T03:57:00.653Z"}}
+        args = ("cross-spawn", {"7.1.2": "sha512-example"}, data)
+        cutoff = datetime.fromisoformat(data["time"]["7.1.2"])
+        with self.assertRaisesRegex(ValueError, r"cross-spawn@7.1.2.*earliest eligible 2026-12-06T03:57:00.653000Z"):
+            release_times.validate_times(*args, cutoff - timedelta(milliseconds=1), timedelta(days=7))
+        self.assertEqual(release_times.validate_times(*args, cutoff, timedelta(days=7)), data["time"])
+
+    def test_stricter_policy_is_honored_and_relaxations_are_rejected(self):
+        stricter = dict(self.policy, minimumReleaseAge=11520)
+        self.assertEqual(release_times.minimum_age(stricter), timedelta(days=8))
+        for change in (
+            {"minimumReleaseAge": 10079},
+            {"minimumReleaseAgeStrict": False},
+            {"minimumReleaseAgeIgnoreMissingTime": True},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                release_times.minimum_age(self.policy | change)
+
+    def test_generator_rejects_unused_exclusion(self):
+        policy = self.policy | {"minimumReleaseAgeExclude": ["cross-spawn@7.1.2"]}
+        lock = b"packages: {}"
+        with self.assertRaisesRegex(ValueError, "Unapproved.*cross-spawn"):
+            release_times.generate(lock, policy)
+
+    def test_no_automatic_upstream_exceptions(self):
+        for change in (
+            {"minimumReleaseAgeExclude": ["pkg"]},
+            {"minimumReleaseAgeExclude": ["*"]},
+            {"minimumReleaseAgeExclude": ["cross-spawn@7.1.2"]},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                release_times.reject_exclusions(self.policy | change)
+
+
+class ControllerBootstrapTests(unittest.TestCase):
+    def test_npm_bootstrap_matches_controller_pins(self):
+        root = HERE.parents[1]
+        shim = root / "prefetch-input/oce-controller/npm"
+        tools = json.loads((shim / "package.json").read_text())["dependencies"]
+        packages = json.loads((shim / "package-lock.json").read_text())["packages"]
+        self.assertEqual(set(tools), {"corepack", "pnpm"})
+        self.assertEqual(packages[""]["dependencies"], tools)
+        for tool, version in tools.items():
+            entry = packages[f"node_modules/{tool}"]
+            self.assertEqual(entry["version"], version)
+            self.assertTrue(entry["integrity"].startswith("sha512-"))
+        integrity = packages["node_modules/pnpm"]["integrity"]
+        digest = base64.b64decode(integrity.removeprefix("sha512-"), validate=True).hex()
+        manager = json.loads((root / "package.json").read_text())["packageManager"]
+        self.assertEqual(manager, f"pnpm@{tools['pnpm']}+sha512.{digest}")
+        args = (HERE / "oce-controller/build-args.conf").read_text().splitlines()
+        self.assertIn(f"PNPM_OCE_VERSION={tools['pnpm']}", args)
+        self.assertIn(f"PNPM_OCE_SHA512={digest}", args)
+        stages = (HERE / "bases/oce-controller.stages").read_text().splitlines()
+        self.assertIn(f"ARG COREPACK_VERSION={tools['corepack']}", stages)
 
 
 def manifest(commit="a" * 40, sha256="b" * 64, timestamp="2026-10-23T16:16:05Z"):
