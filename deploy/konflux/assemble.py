@@ -25,7 +25,7 @@ Two patches apply only when their source directory holds at least one *.patch:
 The Hummingbird digest values in the generated files are the source of truth.
 MintMaker bumps the `ARG HI_*` lines in the committed output; on regeneration
 this script reads the committed values back and substitutes them for the seeds
-in the .args files, so a bump needs no other change.
+in the .args files. Controller builder bumps also require an RPM lock review.
 
 Run from the repository root:
 
@@ -49,6 +49,17 @@ PATCHES = Path("deploy/konflux/recipe-patches")
 CONDITIONAL_PATCHES = {
     "openclaw-fork-patches.patch": Path("deploy/konflux/openclaw-patches"),
     "context-patches.patch": Path("deploy/konflux/patches"),
+}
+# Only the package manifests copied into the controller dependencies stage
+# can be patched after prefetch. The frozen lock and policy must stay intact.
+CONTROLLER_MANIFESTS = {
+    "package.json",
+    "apps/controller/package.json",
+    "packages/audit/package.json",
+    "packages/contracts/package.json",
+    "packages/iam/package.json",
+    "packages/occ/package.json",
+    "packages/utils/package.json",
 }
 # Image name -> (recipe, committed output, recipe-patches subdirectory).
 IMAGES = {
@@ -79,6 +90,48 @@ def conditional_patch_skipped(patch):
     return source is not None and not any(source.glob("*.patch"))
 
 
+def git_apply(directory, patch, *options):
+    result = subprocess.run(
+        ["git", "apply", *options, str(patch.resolve())],
+        cwd=directory,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        detail = result.stderr.strip() or result.stdout.strip()
+        raise AssemblyError(f"{patch} no longer applies: {detail}")
+    return result.stdout
+
+
+def patch_paths(directory, patch):
+    stats = git_apply(directory, patch, "--numstat", "-z")
+    return {row.split("\t", 2)[-1] for row in stats.split("\0") if row}
+
+
+def check_controller_context():
+    """Rehearse the install patches in order, without exposing the lock or policy."""
+    patches = sorted(CONDITIONAL_PATCHES["context-patches.patch"].glob("*.patch"))
+    if not patches:
+        return
+    with tempfile.TemporaryDirectory() as directory:
+        for name in CONTROLLER_MANIFESTS:
+            if Path(name).is_file():
+                target = Path(directory) / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(Path(name).read_bytes())
+        for patch in patches:
+            paths = patch_paths(directory, patch)
+            unsupported = paths - CONTROLLER_MANIFESTS
+            if unsupported:
+                raise AssemblyError(
+                    f"{patch}: unsupported controller context paths: {sorted(unsupported)}. "
+                    "Only install manifests may be patched. Change lock or policy inputs "
+                    "in the workspace before prefetch and run "
+                    "python3 deploy/konflux/release-times.py --write."
+                )
+            git_apply(directory, patch)
+
+
 def apply_patches(recipe_text, recipe_path, patch_dir):
     """Apply every patch in patch_dir to the recipe, in sorted filename order."""
     patches = sorted(patch_dir.glob("*.patch"), key=lambda patch: patch.name)
@@ -91,27 +144,9 @@ def apply_patches(recipe_text, recipe_path, patch_dir):
         for patch in patches:
             if conditional_patch_skipped(patch):
                 continue
-            result = subprocess.run(
-                ["git", "apply", str(patch.resolve())],
-                cwd=directory,
-                capture_output=True,
-                text=True,
-            )
-            if result.returncode:
-                detail = result.stderr.strip() or result.stdout.strip()
-                raise AssemblyError(f"{patch} no longer applies: {detail}")
-            # Only the recipe reaches the output; anything else a patch touches
-            # would apply cleanly and silently vanish.
-            numstat = subprocess.run(
-                ["git", "apply", "--numstat", str(patch.resolve())],
-                cwd=directory,
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            touched = {
-                line.split("\t")[-1] for line in numstat.stdout.splitlines() if line
-            }
+            git_apply(directory, patch)
+            # Only the recipe reaches the output. Reject other edits that would vanish.
+            touched = patch_paths(directory, patch)
             if touched != {str(recipe_path)}:
                 raise AssemblyError(
                     f"{patch} touches files other than {recipe_path}: {sorted(touched)}"
@@ -155,6 +190,8 @@ def round_trip_digests(args_text, committed_text):
 
 def render(image, committed_text=None):
     """Return the assembled content for image."""
+    if image == "oce-controller":
+        check_controller_context()
     recipe_path, _, patch_name = IMAGES[image]
     recipe_text = Path(recipe_path).read_text()
     patched = apply_patches(recipe_text, recipe_path, PATCHES / patch_name)

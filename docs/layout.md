@@ -153,6 +153,7 @@ The quickstart’s shared operator-session helpers, Agent onboarding, cluster in
 | `deploy/runtime/managed-runtime-audit/`                  | OCE Gateway plugin that sends runtime observations to the private audit listener.                |
 | `deploy/presets/`                                        | Installable Agent Preset requests; see [standard Codex](guides/topics/standard-codex-preset.md). |
 | `deploy/docker/`, `deploy/konflux/`                      | Fork-owned Konflux image builds; see [Konflux OCE images](../deploy/konflux/README.md).          |
+| `prefetch-input/oce-controller/`                         | Controller RPM sources, locks and npm publication times for offline builds.                      |
 | `deploy/rhoai/`                                          | OCE deployment manifests for OpenShift; see [README](../deploy/rhoai/README.md).                 |
 | `Dockerfile`, `compose*.yaml`                            | Controller image and local stack definitions or overlays.                                        |
 | `migrations/`, `drizzle.config.ts`                       | Database migrations and Drizzle tooling configuration.                                           |

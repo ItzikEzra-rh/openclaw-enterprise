@@ -1,0 +1,208 @@
+---
+lockfileVersion: 1
+lockfileVendor: redhat
+arches:
+- arch: aarch64
+  packages:
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/aarch64/Packages/e/expat-2.11.0-1.hum1.aarch64.rpm
+    repoid: public-hummingbird-aarch64-rpms
+    size: 147325
+    checksum: sha256:775da7bc2668da1312d4ac2340a50595f4ed00a934fe4e74949370eeaae83b46
+    name: expat
+    evr: 2.11.0-1.hum1
+    sourcerpm: expat-2.11.0-1.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/aarch64/Packages/g/git-core-2.56.1-1.1.hum1.aarch64.rpm
+    repoid: public-hummingbird-aarch64-rpms
+    size: 6015620
+    checksum: sha256:e8d15a0410c592512b48537318da3a205a5fff9eae3ca0decbf9eef6f126aaf8
+    name: git-core
+    evr: 2.56.1-1.1.hum1
+    sourcerpm: git-2.56.1-1.1.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/aarch64/Packages/g/gzip-1.15-1.1.hum1.aarch64.rpm
+    repoid: public-hummingbird-aarch64-rpms
+    size: 197346
+    checksum: sha256:b24988ff855130011f4806881ba95894e44fbbe8c92b143456ee97880e022471
+    name: gzip
+    evr: 1.15-1.1.hum1
+    sourcerpm: gzip-1.15-1.1.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/aarch64/Packages/l/less-710-3.1.hum1.aarch64.rpm
+    repoid: public-hummingbird-aarch64-rpms
+    size: 240409
+    checksum: sha256:89a169fdb74472b4f09736fbd24e06b970eddf4bb127745191ab35049828b3a1
+    name: less
+    evr: 710-3.1.hum1
+    sourcerpm: less-710-3.1.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/aarch64/Packages/l/libedit-3.1-60.20260512cvs.1.hum1.aarch64.rpm
+    repoid: public-hummingbird-aarch64-rpms
+    size: 115191
+    checksum: sha256:0c60363cea89fd06f62a7749af603eca38ed927d53ba2ef66bf057b2fab66e96
+    name: libedit
+    evr: 3.1-60.20260512cvs.1.hum1
+    sourcerpm: libedit-3.1-60.20260512cvs.1.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/aarch64/Packages/o/openssh-10.6p1-2.hum1.aarch64.rpm
+    repoid: public-hummingbird-aarch64-rpms
+    size: 394252
+    checksum: sha256:bc378631bc08cb440599d9d04b0a750131d2d7b5ef7add4d6d3e8ca7daeabb44
+    name: openssh
+    evr: 10.6p1-2.hum1
+    sourcerpm: openssh-10.6p1-2.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/aarch64/Packages/o/openssh-clients-10.6p1-2.hum1.aarch64.rpm
+    repoid: public-hummingbird-aarch64-rpms
+    size: 851329
+    checksum: sha256:ce9f15ba9803be6b75e946311e051d447b07a0c677e3d9db60fd284ce3d99392
+    name: openssh-clients
+    evr: 10.6p1-2.hum1
+    sourcerpm: openssh-10.6p1-2.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/aarch64/Packages/t/tar-1.35-10.1.hum1.aarch64.rpm
+    repoid: public-hummingbird-aarch64-rpms
+    size: 884210
+    checksum: sha256:8f29b3423f7b9d7bc0c87358564edb92a0525f1f90830c37c40a76e215579c13
+    name: tar
+    evr: 2:1.35-10.1.hum1
+    sourcerpm: tar-1.35-10.1.hum1.src.rpm
+  source:
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/e/expat-2.11.0-1.hum1.src.rpm
+    repoid: public-hummingbird-source-rpms
+    size: 933358
+    checksum: sha256:4a53caed065321e38ca80225ac783cd281417760c26fa497c6f965b7a34a0014
+    name: expat
+    evr: 2.11.0-1.hum1
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/g/git-2.56.1-1.1.hum1.src.rpm
+    repoid: public-hummingbird-source-rpms
+    size: 8586315
+    checksum: sha256:92ded86ea467be8ef12316ea83f84e27c34b056adc3958d8e791f2fd9a269c20
+    name: git
+    evr: 2.56.1-1.1.hum1
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/g/gzip-1.15-1.1.hum1.src.rpm
+    repoid: public-hummingbird-source-rpms
+    size: 868164
+    checksum: sha256:99a888f318426127d9b812a63cd42f6b8be659b0c14476c039234661b506ecd8
+    name: gzip
+    evr: 1.15-1.1.hum1
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/l/less-710-3.1.hum1.src.rpm
+    repoid: public-hummingbird-source-rpms
+    size: 1159596
+    checksum: sha256:c44db19edd7645c2148741fa8fe2d7728097c3cd9ff5bd086c85952168f74f61
+    name: less
+    evr: 710-3.1.hum1
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/l/libedit-3.1-60.20260512cvs.1.hum1.src.rpm
+    repoid: public-hummingbird-source-rpms
+    size: 587810
+    checksum: sha256:c9196237490e97ff83b6d123435a807f2a42b5f6d9ed4f34a2c30e636e56dc4d
+    name: libedit
+    evr: 3.1-60.20260512cvs.1.hum1
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/o/openssh-10.6p1-2.hum1.src.rpm
+    repoid: public-hummingbird-source-rpms
+    size: 2776968
+    checksum: sha256:ee04e12b5cb399907452b7f53c6d0f8f539e42da6247a1606c24638f249e486a
+    name: openssh
+    evr: 10.6p1-2.hum1
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/t/tar-1.35-10.1.hum1.src.rpm
+    repoid: public-hummingbird-source-rpms
+    size: 2448940
+    checksum: sha256:5fe4a8f82b28174e3d27af1a6b509ac58406afeaa4763643b01aacf2e4a2c5a2
+    name: tar
+    evr: 2:1.35-10.1.hum1
+  module_metadata: []
+- arch: x86_64
+  packages:
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/x86_64/Packages/e/expat-2.11.0-1.hum1.x86_64.rpm
+    repoid: public-hummingbird-x86_64-rpms
+    size: 154529
+    checksum: sha256:3b3c2e6785476b1e858599b6810e0e0717e327538d4d1be6e9d4065996da4345
+    name: expat
+    evr: 2.11.0-1.hum1
+    sourcerpm: expat-2.11.0-1.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/x86_64/Packages/g/git-core-2.56.1-1.1.hum1.x86_64.rpm
+    repoid: public-hummingbird-x86_64-rpms
+    size: 6066728
+    checksum: sha256:b3b12a42d4e004cfd043a52fa6fd627a57f500cfb961f0d2ce2dbfdd656a4b1c
+    name: git-core
+    evr: 2.56.1-1.1.hum1
+    sourcerpm: git-2.56.1-1.1.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/x86_64/Packages/g/gzip-1.15-1.1.hum1.x86_64.rpm
+    repoid: public-hummingbird-x86_64-rpms
+    size: 204336
+    checksum: sha256:b439551d7579943651a3ac9f8ad9e0066ef656a0c57eacbd2fab58f246f72e33
+    name: gzip
+    evr: 1.15-1.1.hum1
+    sourcerpm: gzip-1.15-1.1.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/x86_64/Packages/l/less-710-3.1.hum1.x86_64.rpm
+    repoid: public-hummingbird-x86_64-rpms
+    size: 246388
+    checksum: sha256:6c2ebcf71570e69906b545f553ebb78e2702a7e8ce666f018c85e18926218ca9
+    name: less
+    evr: 710-3.1.hum1
+    sourcerpm: less-710-3.1.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/x86_64/Packages/l/libedit-3.1-60.20260512cvs.1.hum1.x86_64.rpm
+    repoid: public-hummingbird-x86_64-rpms
+    size: 119358
+    checksum: sha256:5f849b09e69ad5ed47163677544f091c52ddb0623ec873f01e956581c25a1a68
+    name: libedit
+    evr: 3.1-60.20260512cvs.1.hum1
+    sourcerpm: libedit-3.1-60.20260512cvs.1.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/x86_64/Packages/o/openssh-10.6p1-2.hum1.x86_64.rpm
+    repoid: public-hummingbird-x86_64-rpms
+    size: 401333
+    checksum: sha256:238ff8429a6f3722e58ec5a2f15599c628fbbb0e4f355f9485c89a2e345003ff
+    name: openssh
+    evr: 10.6p1-2.hum1
+    sourcerpm: openssh-10.6p1-2.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/x86_64/Packages/o/openssh-clients-10.6p1-2.hum1.x86_64.rpm
+    repoid: public-hummingbird-x86_64-rpms
+    size: 864740
+    checksum: sha256:d3feb5aa5fb26d951eea80bacd8d3e7479e14b037532a326511cf82086a0cc66
+    name: openssh-clients
+    evr: 10.6p1-2.hum1
+    sourcerpm: openssh-10.6p1-2.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/x86_64/Packages/t/tar-1.35-10.1.hum1.x86_64.rpm
+    repoid: public-hummingbird-x86_64-rpms
+    size: 898743
+    checksum: sha256:cb56d2b067cf928482411d34d47d2b90afa0bd064b6e9b0e9e4e81c3aa54be86
+    name: tar
+    evr: 2:1.35-10.1.hum1
+    sourcerpm: tar-1.35-10.1.hum1.src.rpm
+  source:
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/e/expat-2.11.0-1.hum1.src.rpm
+    repoid: public-hummingbird-source-rpms
+    size: 933358
+    checksum: sha256:4a53caed065321e38ca80225ac783cd281417760c26fa497c6f965b7a34a0014
+    name: expat
+    evr: 2.11.0-1.hum1
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/g/git-2.56.1-1.1.hum1.src.rpm
+    repoid: public-hummingbird-source-rpms
+    size: 8586315
+    checksum: sha256:92ded86ea467be8ef12316ea83f84e27c34b056adc3958d8e791f2fd9a269c20
+    name: git
+    evr: 2.56.1-1.1.hum1
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/g/gzip-1.15-1.1.hum1.src.rpm
+    repoid: public-hummingbird-source-rpms
+    size: 868164
+    checksum: sha256:99a888f318426127d9b812a63cd42f6b8be659b0c14476c039234661b506ecd8
+    name: gzip
+    evr: 1.15-1.1.hum1
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/l/less-710-3.1.hum1.src.rpm
+    repoid: public-hummingbird-source-rpms
+    size: 1159596
+    checksum: sha256:c44db19edd7645c2148741fa8fe2d7728097c3cd9ff5bd086c85952168f74f61
+    name: less
+    evr: 710-3.1.hum1
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/l/libedit-3.1-60.20260512cvs.1.hum1.src.rpm
+    repoid: public-hummingbird-source-rpms
+    size: 587810
+    checksum: sha256:c9196237490e97ff83b6d123435a807f2a42b5f6d9ed4f34a2c30e636e56dc4d
+    name: libedit
+    evr: 3.1-60.20260512cvs.1.hum1
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/o/openssh-10.6p1-2.hum1.src.rpm
+    repoid: public-hummingbird-source-rpms
+    size: 2776968
+    checksum: sha256:ee04e12b5cb399907452b7f53c6d0f8f539e42da6247a1606c24638f249e486a
+    name: openssh
+    evr: 10.6p1-2.hum1
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/t/tar-1.35-10.1.hum1.src.rpm
+    repoid: public-hummingbird-source-rpms
+    size: 2448940
+    checksum: sha256:5fe4a8f82b28174e3d27af1a6b509ac58406afeaa4763643b01aacf2e4a2c5a2
+    name: tar
+    evr: 2:1.35-10.1.hum1
+  module_metadata: []

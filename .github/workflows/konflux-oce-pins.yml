@@ -5,7 +5,7 @@ name: Konflux OCE Pins
 # the committed Dockerfiles no longer match the recipes and the bases (an
 # upstream sync, a bases change or an uncarried digest bump), or when the
 # derived OpenClaw source pins drift from deploy/runtime/openclaw-source.json,
-# so the regenerated images land with the sync instead of breaking the build.
+# while the controller snapshot is refreshed separately after automatic syncs.
 
 on:
   pull_request:
@@ -15,9 +15,11 @@ on:
       - Dockerfile
       - deploy/docker/Dockerfile.konflux.oce-*
       - deploy/konflux/**
+      - prefetch-input/oce-controller/**
       - deploy/runtime/**
       - package.json
       - pnpm-lock.yaml
+      - pnpm-workspace.yaml
   push:
     branches: [main]
     paths:
@@ -25,9 +27,11 @@ on:
       - Dockerfile
       - deploy/docker/Dockerfile.konflux.oce-*
       - deploy/konflux/**
+      - prefetch-input/oce-controller/**
       - deploy/runtime/**
       - package.json
       - pnpm-lock.yaml
+      - pnpm-workspace.yaml
   # deploy/konflux/refresh-pins.sh dispatches the check on its branch, because
   # pushes made with the workflow token start no workflows.
   workflow_dispatch:
@@ -48,34 +52,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Verify frozen controller lock and npm publication times
+        run: |
+          # On pull_request, HEAD is GitHub's merge commit and HEAD^1 is the base.
+          # Always verify main pushes, manual dispatches and the bot refresh PR.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_HEAD_REF" != konflux/oce-pins-refresh ]] &&
+             git diff --quiet HEAD^1 HEAD -- prefetch-input/oce-controller/; then
+            echo "Controller inputs unchanged. The post-sync refresh handles root lock changes."
+            python3 deploy/konflux/release-times.py --check-policy
+            exit 0
+          fi
+          python3 deploy/konflux/release-times.py --check
       - name: Unit tests
         run: python3 -m unittest -v deploy/konflux/test_oce_pins.py deploy/konflux/test_assemble.py
       - name: Pins derived from the source manifest
         run: python3 deploy/konflux/oce_pins.py --check
-      - name: Assembly matches the committed Dockerfiles
+      - name: Check controller context patches and generated Dockerfiles
         run: python3 deploy/konflux/assemble.py --check
-      - name: Controller context patches apply
-        run: |
-          set -eu
-          patches=(deploy/konflux/patches/*.patch)
-          [ -e "${patches[0]}" ] || exit 0
-          # Apply against exactly the files the controller build's dependencies
-          # stage has at its patch step, in order: patches can build on each
-          # other, and the stage copies only these manifests, so a patch
-          # touching any other file must fail here, not in the image build.
-          files=(LICENSE package.json pnpm-lock.yaml pnpm-workspace.yaml \
-            apps/controller/package.json packages/audit/package.json \
-            packages/contracts/package.json packages/iam/package.json \
-            packages/occ/package.json packages/utils/package.json)
-          dir=$(mktemp -d)
-          for file in "${files[@]}"; do
-            mkdir -p "$dir/$(dirname "$file")"
-            cp "$file" "$dir/$file"
-          done
-          for patch in "${patches[@]}"; do
-            # git -C applies inside the copy; the patch path must be absolute,
-            # because -C resolves a relative path inside the copy.
-            git -C "$dir" apply "$PWD/$patch" || { echo "$patch no longer applies to the dependency-stage file set" >&2; exit 1; }
-          done
       - name: Shell scripts
         run: shellcheck -S warning -x deploy/konflux/*.sh deploy/konflux/*/*.sh

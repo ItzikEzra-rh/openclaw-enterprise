@@ -36,7 +36,7 @@ jobs:
           ref: main
           # refresh-pins.sh reads the upstream sync merge from history.
           fetch-depth: 0
-      - name: Refresh pins and propose them
+      - name: Refresh pins, controller lock and npm publication times
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash deploy/konflux/refresh-pins.sh

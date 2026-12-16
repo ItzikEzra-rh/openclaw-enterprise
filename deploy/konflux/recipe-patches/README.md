@@ -24,8 +24,9 @@ holds at least one `*.patch` (it holds none today, so the patch is dormant).
 | `runtime/konflux-labels.patch` | Red Hat labels at the end of the recipe's final stage; a stage on top of the recipe would materialize the full image once more before the final squash | Stays downstream |
 | `runtime/yarn-ownership-guard.patch` | Runs the upstream Yarn-distribution chown only when the runtime base ships `/opt/yarn-v${YARN_VERSION}`: the Hummingbird HI base has no Yarn, and the unguarded `${YARN_VERSION:?}` fails the Konflux build | Upstream guarding the chown for bases without a Yarn distribution |
 | `runtime/occ-build-revision.patch` | Drops the empty default on `ARG OCC_BUILD_REVISION` in the runtime stage, so the global `ARG OCC_BUILD_REVISION=${OCE_COMMIT}` from the base arguments reaches it | A global revision `ARG` in the recipe |
+| `controller/bootstrap-offline.patch` | Builds a pnpm store from Hermeto archives and installs with the original lockfile and release-age policy, excluding optional dependencies | Upstream supporting an offline store and policy cache |
 | `controller/console-theme.patch` | Installs the fork's default console theme in both final stages, so every controller target built from this checkout carries it (deploy/branding/README.md) | An optional theme hook in the recipe |
-| `controller/context-patches.patch` | Applies `deploy/konflux/patches/*.patch` in the `dependencies` stage, before any stage reads the manifests | An optional extra-patches hook in the recipe |
+| `controller/context-patches.patch` | Applies [install manifest patches](../patches/README.md) before copying the frozen lock and workspace policy | An optional extra-patches hook in the recipe |
 | `controller/occ-build-revision.patch` | Drops the empty default on `ARG OCC_BUILD_REVISION` in the `console-build` stage, like the runtime patch | A global revision `ARG` in the recipe |
 
 `git apply` is used outside a git repository, from a temporary directory that
