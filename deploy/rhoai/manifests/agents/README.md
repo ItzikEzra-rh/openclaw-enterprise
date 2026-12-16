@@ -194,31 +194,6 @@ deploy/rhoai/bin/occ agent policy update "$AGENT_ID" \
   --file "$OCC_INPUT_DIRECTORY/model-egress.json"
 ```
 
-## Admit the Agent Gateway
-
-The Agent Gateway runs as UID/GID 1000 in the tenant namespace. Grant its exact
-ServiceAccount use of the existing `oce-fixed-uid-1000` SCC before requesting a
-revision. Without it, OpenShift rejects the Gateway Pod and its
-`WaitForFirstConsumer` PVC stays pending.
-
-```bash
-oc -n "$GATEWAY_NAMESPACE" create role oce-fixed-uid-1000-agent-gateway \
-  --verb=use --resource=securitycontextconstraints.security.openshift.io \
-  --resource-name=oce-fixed-uid-1000 \
-  --dry-run=client -o yaml | oc apply -f -
-# Name the RoleBinding for this Agent's Gateway ServiceAccount: applying a
-# same-named binding for another Agent would replace its subjects and strip
-# this Gateway's SCC grant.
-oc -n "$GATEWAY_NAMESPACE" create rolebinding "oce-fixed-uid-1000-$GATEWAY_SA" \
-  --role=oce-fixed-uid-1000-agent-gateway \
-  --serviceaccount="$GATEWAY_NAMESPACE:$GATEWAY_SA" \
-  --dry-run=client -o yaml | oc apply -f -
-oc auth can-i use scc/oce-fixed-uid-1000 -n "$GATEWAY_NAMESPACE" \
-  --as="system:serviceaccount:$GATEWAY_NAMESPACE:$GATEWAY_SA"
-```
-
-Expect `yes`.
-
 ## Allow the Gateway to pull the runtime image
 
 The published runtime comes from public `quay.io`, so this grant is unused

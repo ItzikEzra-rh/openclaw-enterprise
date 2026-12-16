@@ -235,9 +235,6 @@ model-egress policy addition with the new binary path (the save is refused
 while the addition sits outside the live ceiling), then deploy it again and
 verify a model turn. Follow
 [Allow the model endpoint for the Agent](manifests/agents/README.md#allow-the-model-endpoint-for-the-agent).
-An Agent recreated with a new ID also needs its new gateway ServiceAccount
-admitted to the fixed-UID SCC before the first deploy; follow
-[Admit the Agent Gateway](manifests/agents/README.md#admit-the-agent-gateway).
 The recorded revision drives the retention; the CLI skips it silently when
 the flag value is empty, so deploy every recorded Agent from the file:
 

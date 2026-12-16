@@ -29,7 +29,7 @@ oc kustomize deploy/rhoai/manifests/openshift/overlays/test/operators
 | --------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | `operators`     | PostgreSQL and cert-manager Namespaces, OperatorGroups, Subscriptions                 | Verify the pinned catalog entries.                                               |
 | `database`      | PostgreSQL cluster                                                                    | Wait for the PostgreSQL Operator and CRD.                                        |
-| `admission`     | Control-plane Namespace, fixed-UID SCC, and exact grants                              | Review the SCC and its exact ServiceAccount grants.                              |
+| `admission`     | Control-plane Namespace                                                               | None. OCE Pods use the stock `restricted-v2` SCC.                                |
 | `openshell`     | OpenShell Namespace, RuntimeClass, ingress and controller egress policies             | Apply admission first; verify node labels and OpenShell pins.                    |
 | `control-plane` | PostgreSQL/API egress, Console Route                                                  | Run `prepare-inputs`; prepare `console-route.yaml` with this cluster's hostname. |
 | `routing`       | Envoy Namespace, exact controller SCC grants, GatewayClass, supervisor ingress policy | Verify Gateway API compatibility and select the Helm chart version.              |
