@@ -1,8 +1,8 @@
 # Our build arguments, ahead of the recipe's leading ARG lines. MintMaker bumps the
 # digest values in the committed Dockerfile; deploy/konflux/assemble.py carries the
 # committed values back here on regeneration. Recheck the RPM lock after HI_BUILDER changes.
-ARG HI_RUNTIME=registry.access.redhat.com/hi/nodejs:24@sha256:1b25b3e16db5e2affd0d4a4cc62a07cf5a9d05e0decbad7510bce9140b437b20
-ARG HI_BUILDER=registry.access.redhat.com/hi/nodejs:24-builder@sha256:e3cd1f493389e2c79fb866e88ac281a1e3332a6d122f25ac3e85945cdebab8f5
+ARG HI_RUNTIME=registry.access.redhat.com/hi/nodejs:24@sha256:03bdc5328d8fc3e9776acd485d15bd5041ae8190521f8a0e188be99b5c6e7c2c
+ARG HI_BUILDER=registry.access.redhat.com/hi/nodejs:24-builder@sha256:2913a020dc4b92ac1cffd2d116c7645694f872b3e93d399e8dec725397958eba
 # The pipeline passes OCE_COMMIT={{revision}}; map it onto the revision the recipe
 # stamps from OCC_BUILD_REVISION (the recipe patch drops that ARG's empty default).
 ARG OCE_COMMIT
