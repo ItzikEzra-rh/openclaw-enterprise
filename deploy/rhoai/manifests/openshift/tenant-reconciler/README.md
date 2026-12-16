@@ -53,9 +53,7 @@ protects those markers on managed backing namespaces and restricts the
 reconciler to the routing label and the four standard bindings. The job checks
 that the IDs agree and that the backing namespace name matches the one OCC
 derives from the ID. The workload runs as a dedicated ServiceAccount in
-`openclaw-system`. OCC grants still control human access. The
-[Agent Gateway SCC step](../../agents/dedicated-namespaces.md#prepare-the-agent-gateway)
-remains per Agent.
+`openclaw-system`. OCC grants still control human access.
 
 ## Check preparation
 

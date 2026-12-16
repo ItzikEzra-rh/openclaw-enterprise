@@ -101,13 +101,17 @@ if [[ "$mode" == bootstrap ]]; then
       "clientAddressHeader":"x-forwarded-for"} |
     .cluster.cidrs = [strenv(API_SERVICE_CIDR)] + load(strenv(OCC_INPUT_DIRECTORY) + "/api-cidrs.json") |
     .controlPlane.nodeSelector = {"oce-role":"control"} |
+    # Let the stock restricted-v2 SCC assign the control plane UID and fsGroup.
+    .controlPlane.podIdentity = "admission" |
     # The null k8s-app is the Helm delete-default idiom: it removes the
     # inherited k8s-app: kube-dns chart label so DNS peer selectors match
     # OpenShift DNS pods. Do not "fix" it; see tests/test_prepare_inputs.py.
     .dns = {"namespace":"openshift-dns","podLabels":{
       "dns.operator.openshift.io/daemonset-dns":"default","k8s-app":null}}' \
     "$OCC_INPUT_DIRECTORY/values.yaml"
+  # Agent Pods get their UID and fsGroup from restricted-v2 too.
   yq -i '.occ.cluster = strenv(OCC_CLUSTER_NAME) |
+    .drivers.compute.configuration.podIdentity = "admission" |
     .drivers.compute.configuration.images.gateway = strenv(RUNTIME_IMAGE) |
     .drivers.compute.configuration.images.agent = strenv(RUNTIME_IMAGE) |
     .drivers.compute.configuration.network.dns = {"namespace":"openshift-dns",

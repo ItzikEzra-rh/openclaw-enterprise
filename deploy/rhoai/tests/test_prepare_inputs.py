@@ -214,6 +214,18 @@ class PrepareInputsTests(unittest.TestCase):
         )
         self.assertEqual(values["gatewayRouting"]["enabled"], False)
 
+    def test_bootstrap_selects_admission_assigned_pod_identity(self):
+        # The stock restricted-v2 SCC assigns UIDs and fsGroups only when the
+        # chart and Compute omit the fixed 1000 defaults.
+        self.prepare()
+        values = self.yaml_document(self.inputs / "values.yaml")
+        installation = self.yaml_document(self.inputs / "installation.yaml")
+        self.assertEqual(values["controlPlane"]["podIdentity"], "admission")
+        self.assertEqual(
+            installation["drivers"]["compute"]["configuration"]["podIdentity"],
+            "admission",
+        )
+
     def test_merged_installation_selects_default_gateway_profile(self):
         self.prepare()
         self.merge_fragment()

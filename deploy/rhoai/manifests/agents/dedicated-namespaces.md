@@ -191,11 +191,6 @@ Then refresh **Namespaces** in OCC and wait for **Ready** before deploying.
 
 ## Prepare the Agent Gateway
 
-After the teammate sends the Agent ID, use the
-[ServiceAccount names derived from the Agent ID](README.md#create-the-configuration-and-agent)
-and set `GATEWAY_NAMESPACE` to the Agent's backing Kubernetes namespace.
-[Admit the Gateway](README.md#admit-the-agent-gateway) before the teammate deploys.
-
 If the Installation uses per-Agent browser endpoints, follow
 [Publish the Agent's browser endpoint](native-admin.md#publish-the-agents-admin-endpoint)
 for the new Agent after OCC assigns its ID.

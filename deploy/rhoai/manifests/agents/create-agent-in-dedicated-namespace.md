@@ -34,7 +34,7 @@ If you need your own Namespace and **Create Namespace** is missing from the
    [prepare its Gateway](dedicated-namespaces.md#prepare-the-agent-gateway).
 3. If first-time provisioning starts, watch the **Deployment** tab. For a
    saved draft, choose **Open draft → Deploy new version** after the OpenShift
-   administrator admits the Gateway and helps set up any required
+   administrator helps set up any required
    [model endpoint access](README.md#allow-the-model-endpoint-for-the-agent).
    For a failed first deployment, follow
    [the recovery guidance for the existing Agent](../../../../docs/reference/console/create-and-deploy.md#create-an-agent).

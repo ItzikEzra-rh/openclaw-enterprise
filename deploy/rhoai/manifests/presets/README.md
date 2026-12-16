@@ -40,9 +40,8 @@ export GATEWAY_SA="gateway-${AGENT_SA#agent-}"
 ```
 
 Complete
-[Allow the model endpoint](../agents/README.md#allow-the-model-endpoint-for-the-agent),
-[Admit the Agent Gateway](../agents/README.md#admit-the-agent-gateway), and
-[Deploy and verify](../agents/README.md#deploy-and-verify) before use. The
+[Allow the model endpoint](../agents/README.md#allow-the-model-endpoint-for-the-agent)
+and [Deploy and verify](../agents/README.md#deploy-and-verify) before use. The
 new-key path needs `secret:create` and `credential_source:create` on the
 Namespace, and the preset chooser disables new-key entry for a caller denied
 `operate` on any readable Secret. The preset flow offers no Source picker, so

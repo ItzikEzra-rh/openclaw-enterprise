@@ -101,8 +101,10 @@ yq -i '.spec.host = strenv(OCC_CONSOLE_HOST) |
   "$OCC_INPUT_DIRECTORY/console-route.yaml"
 ```
 
-Apply the fixed-UID admission stage. It creates `openclaw-system` and grants
-UID/GID 1000 to the Helm ServiceAccounts.
+Apply the admission stage. It creates `openclaw-system`. `prepare-inputs` sets
+`podIdentity: admission`, so the stock `restricted-v2` SCC assigns the UID and
+fsGroup of the control plane and Agent Pods. See
+[Let OpenShift assign Pod identity](../../docs/guides/deploy/openshift.md#let-openshift-assign-pod-identity).
 
 ```bash
 oc apply -k deploy/rhoai/manifests/openshift/overlays/test/admission
