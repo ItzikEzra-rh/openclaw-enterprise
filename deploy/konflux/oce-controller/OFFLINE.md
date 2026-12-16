@@ -24,8 +24,10 @@ the unchanged copy with `--offline --frozen-lockfile --prod --no-optional
 
 Hermeto does not include npm publication dates. The builder seeds only
 pnpm 11's full metadata time fields from `release-times.json`, bound to
-the SHA-256 digests of the frozen lock, workspace and downstream approvals.
-Regenerate the snapshot after any edit to these files, including formatting.
+the SHA-256 digests of the frozen lock and downstream approvals. The
+snapshot also records the minimum age, strict and missing-time settings
+and sorted upstream exclusions. Regenerate it when these settings change.
+Comments, formatting and unrelated workspace changes do not invalidate it.
 pnpm probes abbreviated metadata even in offline mode,
 so the script directs those probes to a closed loopback port. pnpm checks
 the workspace's strict seven-day policy itself. Missing dates and
@@ -98,7 +100,8 @@ versions. Each registry integrity must match, each timestamp must be present
 and the strict workspace minimum must be at least seven days. Failures leave
 both inputs unchanged. Main pushes covered by the workflow, manual runs,
 the refresh PR and PRs changing `prefetch-input/oce-controller/` verify both
-files against the registry. Other PRs still validate the workspace policy.
+files against the registry. Other PRs validate policy and approval structure
+offline. Only the full check verifies publication times and eligibility.
 A root lock change can leave the controller build blocked until the
 [refresh PR](https://github.com/red-hat-data-services/openclaw-enterprise/pulls?q=is%3Apr+is%3Aopen+head%3Akonflux%2Foce-pins-refresh)
 merges. Review and merge that PR promptly for daily delivery.
@@ -134,7 +137,7 @@ Regenerate the runs and validate both architectures with `hermetic: "true"`.
 
 The controller defaults to seven days with strict enforcement and requires
 a publication date for every locked version. An upstream exception alone
-cannot authorize a refresh. The refresh job never writes
+cannot waive the waiting period. The refresh job never writes
 [`release-age-approvals.json`](../../../prefetch-input/oce-controller/release-age-approvals.json).
 Keep this downstream file empty (`{}`) unless a specific fix needs review.
 
@@ -149,16 +152,22 @@ Keep this downstream file empty (`{}`) unless a specific fix needs review.
 3. Run `python3 deploy/konflux/release-times.py --write` and then
    `python3 deploy/konflux/release-times.py --check`. Include the generated
    snapshot and frozen lock if changed. Have a downstream maintainer review
-   the exact version, integrity and justification before merging. The approval file must be maintained
-   through downstream PR review. The generator validates file contents and
-   does not authenticate GitHub reviewers.
+   the exact version, integrity and justification before merging. The
+   generator validates file contents and does not authenticate GitHub
+   reviewers.
 4. The waiver affects only the age check before publication plus seven days.
    Registry integrity, actual publication dates, all other dependencies and
    the frozen offline install remain mandatory. A stricter workspace minimum
    cannot be waived. Remove the record when upstream drops the exclusion
    and regenerate the snapshot. A leftover approval alone has no effect.
 
-To revoke early, remove the approval. While upstream still requests that
-exception, refresh will fail closed until the workspace exclusion is removed
-or a reviewed approval is restored. Changing an approval or workspace without
-refreshing invalidates the snapshot used by the builder.
+To revoke early, remove the approval and regenerate the snapshot. An
+unapproved exact upstream exclusion follows the normal waiting period.
+The daily retry succeeds once the package reaches the configured minimum
+age, even if upstream still lists the exclusion. A stricter minimum applies
+to every package, including approved versions.
+
+Before the frozen install, the builder checks pnpm’s effective policy against
+the snapshot. It removes unapproved exclusions from the temporary workspace,
+verifies the resulting settings and restores the original file on exit.
+A downstream record alone never adds an exclusion.

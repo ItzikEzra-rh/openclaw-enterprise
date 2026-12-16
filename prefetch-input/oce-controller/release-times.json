@@ -1,4 +1,10 @@
 {
+  "agePolicy": {
+    "minimumReleaseAge": 10080,
+    "minimumReleaseAgeExclude": [],
+    "minimumReleaseAgeIgnoreMissingTime": false,
+    "minimumReleaseAgeStrict": true
+  },
   "approvalsSha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
   "sha256": "5fa9ace102bfcc77fcbe3ec737ef73940e1e5f92c58c98b0f305e9e0492cc662",
   "times": {
@@ -1255,6 +1261,5 @@
     "zod": {
       "4.6.7": "2026-10-12T16:29:37.778Z"
     }
-  },
-  "workspaceSha256": "a9a11a81750ae867c31039a2eb0a840e097451874912fb07e9ba19d94a9c88be"
+  }
 }

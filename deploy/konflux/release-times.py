@@ -110,23 +110,18 @@ def generate(lock, workspace, approval_file, *, policy_only=False):
     entries = yaml.safe_load(lock)["packages"]
     approvals = json.loads(approval_file, object_pairs_hook=unique_fields)
     approved = reviewed_pins(policy, approvals, entries)
-    if approved and age != timedelta(days=7):
-        raise ValueError("Downstream exceptions cannot override a stricter workspace minimum")
-    missing = set(policy.get("minimumReleaseAgeExclude", [])) - approved
-    if missing:
-        message = (f"Unapproved upstream exclusions: {', '.join(sorted(missing))}. "
-                   "Request downstream review of release-age-approvals.json.")
-        # Keep the sync PR check offline. Include eligibility in refresh diagnostics.
-        if not policy_only:
-            for pin in sorted(missing):
-                name, version = pin.rsplit("@", 1)
-                try:
-                    lookup(name, {version: entries[pin]["resolution"]["integrity"]}, now - age, age, set())
-                except ValueError as error:
-                    message += f"\n{error}"
-        raise ValueError(message)
+    # This offline check can validate syntax and integrity bindings, but only
+    # the registry check and pnpm know whether a release still needs a waiver.
     if policy_only:
         return
+    if age > timedelta(days=7):
+        approved = set()
+    age_policy = {
+        "minimumReleaseAge": policy["minimumReleaseAge"],
+        "minimumReleaseAgeStrict": True,
+        "minimumReleaseAgeIgnoreMissingTime": False,
+        "minimumReleaseAgeExclude": sorted(policy.get("minimumReleaseAgeExclude", [])),
+    }
     packages = {}
     for key, entry in entries.items():
         name, version = key.rsplit("@", 1)
@@ -134,7 +129,7 @@ def generate(lock, workspace, approval_file, *, policy_only=False):
     with ThreadPoolExecutor(max_workers=8) as pool:
         times = dict(pool.map(lambda item: lookup(*item, now - age, age, approved), packages.items()))
     return json.dumps({"sha256": hashlib.sha256(lock).hexdigest(),
-                       "workspaceSha256": hashlib.sha256(workspace).hexdigest(),
+                       "agePolicy": age_policy,
                        "approvalsSha256": hashlib.sha256(approval_file).hexdigest(),
                        "times": times}, sort_keys=True, indent=2) + "\n"
 
