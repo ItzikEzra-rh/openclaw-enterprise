@@ -1,10 +1,8 @@
 diff --git a/deploy/runtime/Dockerfile b/deploy/runtime/Dockerfile
-index a8eb4c3..06f1507 100644
+index c050e9c..44622ad 100644
 --- a/deploy/runtime/Dockerfile
 +++ b/deploy/runtime/Dockerfile
-@@ -181,6 +181,14 @@ RUN echo 'dd689c8b85a2ac6a86cb1cfb4673acc74a9cc47e5cad1364a82dcca0d2daaf96  /tmp
- COPY deploy/runtime/stock-codex-0.164.0-dependency-pin.patch /tmp/stock-codex-0.164.0-dependency-pin.patch
- RUN echo '326b7539874c4c7e5e8cae58ad2b6a0fd2fd05c768246da45320f3bb653dfe40  /tmp/stock-codex-0.164.0-dependency-pin.patch' | sha256sum --check --strict \
+@@ -183,2 +183,10 @@ RUN echo 'ff9db6abfacba1b9b8547495bdba6b6fb7c8d3f8cf598ba548c5e97b88bbe041  /tmp
      && git apply /tmp/stock-codex-0.164.0-dependency-pin.patch
 +# Fork-only OpenClaw source pins from deploy/konflux/openclaw-patches/, applied like
 +# the bridge patches above. Drop each patch when OpenClaw main ships what it pins.
@@ -15,5 +13,3 @@ index a8eb4c3..06f1507 100644
 +      git apply --verbose "$patch" || { echo "$patch no longer applies. Drop it when OpenClaw main ships the fix; otherwise regenerate it (deploy/konflux/recipe-patches/README.md)." >&2; exit 1; }; \
 +    done
  COPY scripts/build-runtime-assets.ts /tmp/build-runtime-assets.ts
- RUN node /tmp/build-runtime-assets.ts inputs /source /inputs \
-     && rm /tmp/build-runtime-assets.ts /tmp/lib/openclaw-source.ts
