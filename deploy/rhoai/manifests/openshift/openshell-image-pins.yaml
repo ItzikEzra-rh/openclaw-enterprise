@@ -7,14 +7,14 @@ gateway:
   image:
     registry: quay.io
     repository: opendatahub/odh-openshell-gateway
-    digest: sha256:e105b7084cc74012f74be14e25dc809beb67199186ce23d46f2c11a2e3b5f291
+    digest: sha256:17ec90ef33560be872d3a54a10ac80371cf79e8090eda26e0a3bceac2d164e71
 sandboxRuntime:
   image:
     registry: quay.io
     repository: opendatahub/odh-openshell-sandbox
-    digest: sha256:675da2c0c47629f99c0d084ecc5c950caca46e10ad0870527baa2bcc02e47087
+    digest: sha256:42c10dd54814268bd5c01b94a0d3aa145007770fb7d93f3ecc1e2be2ba84379f
 supervisor:
   image:
     registry: quay.io
     repository: opendatahub/odh-openshell-supervisor
-    digest: sha256:fed69c7fecacc0ba8129cf63ee95e1c3a2e98531505b23104bbbfbe555ea9ca1
+    digest: sha256:f1b635c8caa8c736e9426332aa350c238706157783a32e24837a19dce09300ba
