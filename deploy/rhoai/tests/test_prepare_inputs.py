@@ -418,6 +418,15 @@ class PrepareInputsTests(unittest.TestCase):
         )
         kubernetes = values["server"]["drivers"]["kubernetes"]
         self.assertEqual(kubernetes["workspaceMode"], "managed")
+        # OCC sets no RuntimeClass: the gateway default is what keeps
+        # Sandboxes on the agent nodes.
+        runtime_class = self.yaml_document(
+            RHOAI / "manifests/openshift/base/openshell/openshell-runtimeclass.yaml"
+        )
+        self.assertEqual(
+            values["server"]["defaultRuntimeClassName"],
+            runtime_class["metadata"]["name"],
+        )
         # The gateway ignores operator-mode keys in managed mode; assert their
         # absence as profile hygiene so no stale selector survives a repin.
         self.assertNotIn("operatorNamespaceLabel", kubernetes)
