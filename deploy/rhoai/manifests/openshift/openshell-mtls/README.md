@@ -29,7 +29,7 @@ gateway keeps its current transport until the cutover.
 
 ```bash
 helm template openshell-gateway \
-  "$OCC_INPUT_DIRECTORY/openshell-charts/openshell-0.1.12.tgz" \
+  "$OCC_INPUT_DIRECTORY/openshell-charts/openshell-0.1.13.tgz" \
   -n openshell-system --is-upgrade --set agentSandbox.preflight.enabled=false \
   -f "$DASHBOARD_INPUT_DIRECTORY/gateway-values-before.yaml" \
   -f deploy/rhoai/manifests/openshift/openshell-image-pins.yaml \
@@ -125,7 +125,7 @@ users, then upgrade OCE and the dashboard in the same window.
 
 ```bash
 helm upgrade openshell-gateway \
-  "$OCC_INPUT_DIRECTORY/openshell-charts/openshell-0.1.12.tgz" \
+  "$OCC_INPUT_DIRECTORY/openshell-charts/openshell-0.1.13.tgz" \
   --namespace openshell-system \
   -f "$DASHBOARD_INPUT_DIRECTORY/gateway-values-before.yaml" \
   -f "$DASHBOARD_INPUT_DIRECTORY/gateway-oidc-values.yaml" \
