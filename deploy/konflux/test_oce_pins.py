@@ -1,11 +1,15 @@
 import base64
 from datetime import datetime, timedelta, timezone
 import importlib.util
+import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("oce_pins", HERE / "oce_pins.py")
@@ -63,16 +67,98 @@ class ControllerReleaseAgeTests(unittest.TestCase):
         policy = self.policy | {"minimumReleaseAgeExclude": ["cross-spawn@7.1.2"]}
         lock = b"packages: {}"
         with self.assertRaisesRegex(ValueError, "Unapproved.*cross-spawn"):
-            release_times.generate(lock, policy)
+            release_times.generate(lock, json.dumps(policy).encode(), b"{}")
 
-    def test_no_automatic_upstream_exceptions(self):
-        for change in (
-            {"minimumReleaseAgeExclude": ["pkg"]},
-            {"minimumReleaseAgeExclude": ["*"]},
-            {"minimumReleaseAgeExclude": ["cross-spawn@7.1.2"]},
+    def test_downstream_review_cli(self):
+        pin = "cross-spawn@7.1.2"
+        sri = "sha512-" + base64.b64encode(bytes(64)).decode()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "prefetch-input/oce-controller"
+            target.mkdir(parents=True)
+            workspace = root / "pnpm-workspace.yaml"
+            workspace.write_text(json.dumps(self.policy | {"minimumReleaseAgeExclude": [pin]}))
+            lock = {"packages": {pin: {"resolution": {"integrity": sri}}}}
+            (root / "pnpm-lock.yaml").write_text(json.dumps(lock))
+            approvals = target / "release-age-approvals.json"
+            record = {"integrity": sri, "reason": "CVE regression fixture"}
+            cmd = [sys.executable, HERE / "release-times.py", "--check-policy"]
+            approvals.write_text("{}")
+            # Offline policy validation cannot tell whether the release has aged out.
+            subprocess.run(cmd, cwd=root, check=True)
+            approvals.write_text(json.dumps({pin: record}))
+            subprocess.run(cmd, cwd=root, check=True)
+            for change in ({"minimumReleaseAge": 0},
+                           {"minimumReleaseAgeIgnoreMissingTime": True}, {"minimumReleaseAgeStrict": False}):
+                workspace.write_text(json.dumps(self.policy | {"minimumReleaseAgeExclude": [pin]} | change))
+                with self.subTest(change=change):
+                    result = subprocess.run(cmd, cwd=root, capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+
+    def test_workspace_edits_and_natural_eligibility(self):
+        pin = "cross-spawn@7.1.2"
+        sri = "sha512-" + base64.b64encode(bytes(64)).decode()
+        lock = json.dumps({"packages": {pin: {"resolution": {"integrity": sri}}}}).encode()
+        metadata = {"versions": {"7.1.2": {"dist": {"integrity": sri}}},
+                    "time": {"7.1.2": "2026-11-29T03:57:00.653Z"}}
+        workspace = json.dumps(self.policy | {"minimumReleaseAgeExclude": [pin]}).encode()
+        eligible = datetime.fromisoformat("2026-12-06T03:57:00.653Z")
+
+        def snapshot(now, source=workspace, approvals=b"{}"):
+            with patch.object(release_times, "datetime", wraps=datetime) as clock, patch.object(
+                release_times.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(metadata).encode())
+            ):
+                clock.now.return_value = now
+                return release_times.generate(lock, source, approvals)
+
+        with self.assertRaisesRegex(ValueError, "cross-spawn@7.1.2.*earliest eligible"):
+            snapshot(eligible - timedelta(milliseconds=1))
+        normal = snapshot(eligible)
+        self.assertEqual(json.loads(normal)["times"]["cross-spawn"], metadata["time"])
+        edited = json.dumps({"packages": ["apps/*"], **json.loads(workspace)}, indent=2).encode()
+        self.assertEqual(snapshot(eligible, edited + b"\n# unrelated edit"), normal)
+        stricter = workspace.replace(b"10080", b"11520")
+        approved = json.dumps({pin: {"reason": "security fix", "integrity": sri}}).encode()
+        with self.assertRaisesRegex(ValueError, "earliest eligible"):
+            snapshot(eligible, stricter, approved)
+        self.assertNotEqual(snapshot(eligible + timedelta(days=1), stricter), normal)
+
+    def test_exact_approval_only_waives_age(self):
+        name, version = "@example/driver", "1.2.3"
+        pin = f"{name}@{version}"
+        digest = "sha512-" + base64.b64encode(bytes(64)).decode()
+        record = {"integrity": digest, "reason": "Emergency fix RHAI-123"}
+        lock = json.dumps({"packages": {pin: {"resolution": {"integrity": digest}}}}).encode()
+        metadata = {"versions": {version: {"dist": {"integrity": digest}}}, "time": {}}
+
+        def refresh(exclusions, approvals):
+            workspace = json.dumps(self.policy | {"minimumReleaseAgeExclude": exclusions}).encode()
+            with patch.object(release_times.urllib.request, "urlopen",
+                              return_value=io.BytesIO(json.dumps(metadata).encode())):
+                return json.loads(release_times.generate(lock, workspace, json.dumps(approvals).encode()))
+
+        published = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        metadata["time"][version] = published
+        snapshot = refresh([pin], {pin: record})
+        self.assertEqual(snapshot["times"][name][version], published)
+        for exclusions, approvals in (
+            ([pin], {}), ([], {pin: record}), ([pin], {pin: dict(record, integrity="sha512-" + "A" * 85 + "Q==")}),
+            ([pin], {pin: dict(record, reason="")}), ([pin, pin], {pin: record}),
+            ([pin], {pin.replace("1.2.3", "1.2.4"): record}),
         ):
-            with self.subTest(change=change), self.assertRaises(ValueError):
-                release_times.reject_exclusions(self.policy | change)
+            with self.subTest(exclusions=exclusions, approvals=approvals), self.assertRaises(ValueError):
+                refresh(exclusions, approvals)
+        for bad in ("*", name, name + "@*", name + "@^1.2.3", "pkg@1.x", "pkg@latest"):
+            with self.subTest(pin=bad), self.assertRaises(ValueError):
+                refresh([bad], {bad: record})
+        for invalid in ({}, {version: "invalid"}, {version: "2999-01-01T00:00:00Z"}):
+            metadata["time"] = invalid
+            with self.subTest(times=invalid), self.assertRaises(ValueError):
+                refresh([pin], {pin: record})
+        metadata["time"] = {version: published}
+        metadata["versions"][version]["dist"]["integrity"] = "sha512-other"
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            refresh([pin], {pin: record})
 
 
 class ControllerBootstrapTests(unittest.TestCase):
