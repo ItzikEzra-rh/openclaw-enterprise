@@ -31,6 +31,17 @@ drivers:
           subPath: workspace
           mountPath: /sandbox/oce/workspace
           readOnly: false
+        # Sandbox Pod sizing. compute.configuration.resources.agent does not
+        # reach OpenShell Sandboxes: without this they run BestEffort, with no
+        # memory limit. No CPU limit: the request sets each Sandbox's share
+        # under contention, and a limit only adds CFS throttling. The driver
+        # sets ephemeral-storage itself (256Mi request, 1Gi limit).
+        agentResources:
+          requests:
+            cpu: 100m
+            memory: 1Gi
+          limits:
+            memory: 6Gi
       policy:
         process:
           runAsUser: "1000"

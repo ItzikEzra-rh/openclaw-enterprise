@@ -157,6 +157,7 @@ curl -fL "https://github.com/opendatahub-io/openshell/archive/${OPENSHELL_CHART_
 oc create namespace openshell-system --dry-run=client -o yaml | oc apply -f -
 oc apply -f deploy/rhoai/manifests/openshift/base/openshell/openshell-gateway-network-policy.yaml
 oc apply -f deploy/rhoai/manifests/openshift/base/openshell/control-plane-openshell-egress.yaml
+oc apply -f deploy/rhoai/manifests/openshift/base/openshell/openshell-runtimeclass.yaml
 helm upgrade --install openshell-gateway \
   "$OCC_INPUT_DIRECTORY/openshell-charts/openshell-0.1.12.tgz" \
   --namespace openshell-system \
@@ -179,6 +180,11 @@ workspace namespaces, and their PVCs live there. `server.workspaceStorageClass`
 selects their StorageClass, pinned to `gp3-csi` in the values; an empty value
 would silently take the cluster default. Managed supervisors have unrestricted
 egress by OpenShell's own policy.
+
+`server.defaultRuntimeClassName` gives every Sandbox Pod the
+`openshell-sandbox` RuntimeClass, which runs it under crun on the
+`oce-role=agent` nodes. OCC sets no RuntimeClass, so without the value the
+scheduler can place Sandboxes on the control node.
 
 The plaintext gateway is for an isolated single-tenant cluster. Its
 NetworkPolicy matches namespace and pod labels, which are not an authentication
@@ -336,8 +342,10 @@ credentials only on a fresh install and never returns them, so keep the files.
 instead; see
 [production installation](../../docs/guides/deploy/production-installation.md#choose-bootstrap-credential-preparation).
 
-Merge the Installation fragment, the provider harness address, and the runtime
-class into the Installation:
+Merge the Installation fragment and the provider harness address into the
+Installation. The fragment also sizes Sandbox Pods
+(`drivers.sandbox.configuration.kubernetes.agentResources`): without it they
+run `BestEffort`, with no memory limit.
 
 ```bash
 export OPEN_SHELL_FRAGMENT=deploy/rhoai/manifests/openshift/openshell-installation-fragment.yaml
@@ -347,7 +355,6 @@ export OPENSHELL_SERVICE_IP="$(oc -n openshell-system get service openshell-gate
 yq -i '.drivers.compute.configuration.network.providerHarness.address = strenv(OPENSHELL_SERVICE_IP)' \
   "$OCC_INPUT_DIRECTORY/installation.yaml"
 deploy/rhoai/scripts/validate-installation "$OCC_INPUT_DIRECTORY/installation.yaml"
-oc apply -f deploy/rhoai/manifests/openshift/base/openshell/openshell-runtimeclass.yaml
 ```
 
 The service integration is a prototype pending RFC review and cluster

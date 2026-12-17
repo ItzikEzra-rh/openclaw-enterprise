@@ -17,6 +17,11 @@ server:
   # silently changing the storage this profile assumes. Pin the same class the
   # prepare-inputs profile selects for the OCE gateway PVC (gp3-csi).
   workspaceStorageClass: gp3-csi
+  # Sandbox Pods take the openshell-sandbox RuntimeClass
+  # (base/openshell/openshell-runtimeclass.yaml): crun on the oce-role=agent
+  # nodes. OCC sets no RuntimeClass, so without this the scheduler can place
+  # Sandboxes on the control node. Applies to Sandboxes created afterward.
+  defaultRuntimeClassName: openshell-sandbox
   drivers:
     kubernetes:
       resourceAdmission:
