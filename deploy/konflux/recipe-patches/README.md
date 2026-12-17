@@ -38,6 +38,11 @@ change with `git diff -- <recipe> > deploy/konflux/recipe-patches/<image>/<patch
 then restore the recipe with `git restore <recipe>`. Verify with
 `python3 deploy/konflux/assemble.py --check`.
 
+Generate `runtime/openclaw-fork-patches.patch` with `git diff -U1`. The patch
+inserts after the bridge-patch block, and the checksum lines above it change at
+every OpenClaw bump. One line of context keeps those checksums out of the
+patch, so the bumps do not stale it.
+
 When the patch applies on top of earlier patches (the assembler applies them in
 sorted filename order, as the table notes), generate the diff against that
 baseline: copy the recipe to a scratch directory, `git apply` every earlier
