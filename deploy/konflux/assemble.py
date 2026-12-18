@@ -8,7 +8,10 @@ generated from committed inputs:
     recipe leading ARG lines <- the recipe, verbatim
     our base stages          <- deploy/konflux/bases/<image>.stages
     recipe from first FROM   <- the recipe, verbatim, after the recipe patches
-    our tail stages          <- deploy/konflux/bases/<image>.tail
+    our tail                 <- deploy/konflux/bases/<image>.tail
+
+A tail is a stage of its own, or lines without a FROM that continue the
+recipe's final stage; the latter must name that stage in FINAL_STAGES.
 
 The recipe patches in deploy/konflux/recipe-patches/<image>/ carry the fork-only
 content that used to live in a hand-ported Dockerfile. Each patch is a real git
@@ -74,6 +77,10 @@ IMAGES = {
         "controller",
     ),
 }
+# Image name -> the recipe's final stage its tail continues, for a tail that
+# opens no stage. Its lines land on whatever stage the recipe ends with, so a
+# new final stage upstream fails the assembly instead of taking the fork lines.
+FINAL_STAGES = {"oce-runtime": "runtime"}
 ARG_DIGEST = re.compile(r"^ARG (HI_[A-Z_]+)=(.+@sha256:[0-9a-f]{64})$")
 # Dockerfile parser directives: `# key=value` before any instruction, with the
 # key case-insensitive and whitespace tolerated around it.
@@ -163,6 +170,19 @@ def split_recipe(text):
     raise AssemblyError("the recipe has no FROM line")
 
 
+def check_final_stage(image, body):
+    """Check the stage a tail without a FROM line continues."""
+    froms = [line.split() for line in body.splitlines() if line.startswith("FROM ")]
+    last = froms[-1]
+    found = last[3] if len(last) == 4 and last[2].upper() == "AS" else None
+    expected = FINAL_STAGES.get(image)
+    if expected is None or found != expected:
+        raise AssemblyError(
+            f"{BASES / f'{image}.tail'} opens no stage, so it continues the recipe's"
+            f" final stage: expected {expected!r}, found {found!r}"
+        )
+
+
 def round_trip_digests(args_text, committed_text):
     """Substitute the committed output's HI_ digest values for the .args seeds."""
     if committed_text is None:
@@ -217,6 +237,13 @@ def render(image, committed_text=None):
     ):
         if text and not text.endswith("\n"):
             raise AssemblyError(f"{source}: must end with a newline")
+    instructions = [
+        line
+        for line in tail.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    if instructions and not any(line.startswith("FROM ") for line in instructions):
+        check_final_stage(image, body)
     args = round_trip_digests(args_text, committed_text)
     return args + leading + stages + body + tail
 

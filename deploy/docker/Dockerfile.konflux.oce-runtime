@@ -732,10 +732,11 @@ RUN cd /usr/local/lib/oce && test ! -w . \
 
 # Keep this last: a client change then rebuilds only this layer (see repository-client-build).
 COPY --from=repository-client-build /build/.build/runtime-client/ /
-# Fork labels on the container platform. These ride a patch at the end of the
-# recipe's final stage instead of a stage on top of it: a later stage makes
+# Fork labels on the container platform. This tail opens no stage: its lines
+# continue the recipe's final stage, because a stage on top of the recipe makes
 # the builder materialize the full image once more before the final squash,
-# and the build nodes sit at the edge of their ephemeral disk.
+# and the build nodes sit at the edge of their ephemeral disk. The controller
+# keeps a tail stage; its build has room to spare.
 ARG HI_RUNTIME
 ARG HI_BUILDER
 ARG OCE_COMMIT
@@ -756,8 +757,3 @@ LABEL io.openshell.sandbox.harness="${VARIANT}" \
       io.k8s.description="${SUMMARY}" \
       io.openshift.tags="hummingbird openclaw openclaw-enterprise ${NAME}" \
       distribution-scope="authoritative-source-only"
-# Intentionally empty. The runtime's labels ride the konflux-labels recipe
-# patch at the end of the recipe's final stage instead of a stage on top of
-# it: a later stage makes the builder materialize the full image once more
-# before the final squash, and the build nodes sit at the edge of their
-# ephemeral disk. The controller keeps its tail; its build has room to spare.

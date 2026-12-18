@@ -31,7 +31,7 @@ our ARG lines            <- deploy/konflux/bases/<image>.args
 recipe leading ARG lines <- the recipe, verbatim
 our base stages          <- deploy/konflux/bases/<image>.stages
 recipe from first FROM   <- the recipe, verbatim, after the recipe patches
-our tail stages          <- deploy/konflux/bases/<image>.tail
+our tail                 <- deploy/konflux/bases/<image>.tail
 ```
 
 - `bases/<image>.args`: the Hummingbird digest pins (`HI_RUNTIME`, `HI_BUILDER`),
@@ -40,11 +40,12 @@ our tail stages          <- deploy/konflux/bases/<image>.tail
   `hummingbird-runtime-base`, plus the tini stage for the runtime). The build
   bases provide what `docs/guides/deploy/image-bases.md` requires.
 - `bases/<image>.tail`: the fork tail on the recipe's final stage: Red Hat
-  labels and the image name. The controller's only; the runtime's tail is
-  intentionally empty and its labels ride the `konflux-labels` recipe patch
-  instead, because a stage on top of the recipe makes the builder materialize
-  the full image once more before the final squash, and the build nodes sit at
-  the edge of their ephemeral disk.
+  labels and the image name. The controller's tail is its own stage. The
+  runtime's tail opens no stage and continues the recipe's final stage,
+  because a stage on top of the recipe makes the builder materialize the full
+  image once more before the final squash, and the build nodes sit at the edge
+  of their ephemeral disk. The assembly fails when the recipe no longer ends
+  with its `runtime` stage, so a new upstream final stage cannot take the labels.
 - `recipe-patches/<image>/*.patch`: the fork-only changes inside the recipe
   itself. The recipes stay byte-identical to upstream; every fork hunk lives in
   a named patch.
@@ -76,7 +77,6 @@ patch that no longer applies is refreshed against the current recipe
 | `runtime/bridge-tests-in-build.patch` | Bind-mounts the `openclaw-bridge-tests` stage into the packaging `RUN`, forcing the tests to build | None expected; stays downstream |
 | `runtime/occ-build-revision.patch` | Drops the empty default on `ARG OCC_BUILD_REVISION` in the runtime stage | A global revision `ARG` in the recipe |
 | `controller/context-patches.patch` | Applies [install manifest patches](patches/README.md) before copying the frozen lock and workspace policy | An optional extra-patches hook in the recipe |
-| `runtime/konflux-labels.patch` | Red Hat labels at the end of the recipe's final stage (avoids one extra full-image materialization before the squash) | Stays downstream |
 | `runtime/yarn-ownership-guard.patch` | Guards the upstream Yarn-distribution chown for bases without a Yarn distribution (the Hummingbird HI runtime base ships none, so `${YARN_VERSION:?}` fails the build) | Upstream guarding the chown for bases without a Yarn distribution |
 | `controller/bootstrap-offline.patch` | Builds a pnpm store from Hermeto archives and installs with the original lockfile and release-age policy, excluding optional dependencies | Upstream supporting an offline store and policy cache |
 | `controller/console-theme.patch` | Installs the fork's default console theme in both final stages | An optional theme hook in the recipe |
