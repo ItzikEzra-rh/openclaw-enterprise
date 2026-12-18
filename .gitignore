@@ -6,7 +6,6 @@
 # Dependency trees and generated artifacts remain machine-local at every depth.
 node_modules/
 /bin/occ
-deploy/rhoai/bin/
 target/
 dist/
 .build/

@@ -107,6 +107,27 @@ class CompositionTests(AssemblyFixture):
         # The recipe's leading lines (ARGs and comments) stay above the stages.
         self.assertLess(output.index("ARG RECIPE_LEADING"), stages)
 
+    def test_a_stageless_tail_continues_the_expected_final_stage(self):
+        # The runtime tail opens no stage, so its labels land on the recipe's
+        # last stage. Upstream appending another stage must fail the assembly
+        # rather than ship that stage with the fork labels.
+        tail = Path("deploy/konflux/bases/oce-runtime.tail")
+        tail.write_text("# Fork labels.\nLABEL name=x\n")
+        self.recipe_path.write_text(RECIPE + "FROM build AS runtime\nRUN final\n")
+        self.assertTrue(
+            self.generated().endswith("RUN final\n# Fork labels.\nLABEL name=x\n")
+        )
+        self.recipe_path.write_text(
+            RECIPE + "FROM build AS runtime\nRUN final\nFROM runtime AS debug\n"
+        )
+        with self.assertRaisesRegex(
+            assemble.AssemblyError, "expected 'runtime', found 'debug'"
+        ):
+            self.generated()
+        # A comment-only tail adds no instructions and needs no stage check.
+        tail.write_text("# Intentionally empty.\n")
+        self.generated()
+
     def test_recipe_body_keeps_its_from_line(self):
         output = self.generated()
         self.assertIn("FROM base AS build\nRUN recipe-body\n", output)
