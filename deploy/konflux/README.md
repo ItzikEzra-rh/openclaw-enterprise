@@ -70,7 +70,6 @@ patch that no longer applies is refreshed against the current recipe
 
 | Patch | What it does | The upstream change that removes it |
 | ----- | ------------ | ----------------------------------- |
-| `runtime/plugin-ids.patch` | Bundles `diagnostics-otel` next to `codex` and `slack` | Make the bundled plugin list a build argument |
 | `runtime/sticky-tmp.patch` | Restores `chmod 1777 /tmp` in the two bridge-test `RUN`s (CI build storage loses the sticky bit OpenClaw's temp checks require) | None expected; stays downstream |
 | `runtime/test-runner-tuning.patch` | Raises a gateway test RPC timeout and retries flaky identity transport cases, for slow CI runners | None expected; stays downstream |
 | `runtime/openclaw-fork-patches.patch` | Applies `deploy/konflux/openclaw-patches/*.patch` to the OpenClaw source | An optional extra-patches hook in the recipe |

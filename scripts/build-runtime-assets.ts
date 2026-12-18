@@ -25,6 +25,16 @@ interface AppliedPatch {
 type RuntimeAsset =
   { path: string; link: string } | { path: string; size: number; mode: number; sha256: string };
 
+// deploy/runtime/Dockerfile owns the list of OpenClaw plugins that the runtime builds and ships
+// (ARG OPENCLAW_PLUGINS); packaging reads the same build argument.
+function selectedPlugins(): string[] {
+  const plugins = process.env.OPENCLAW_PLUGINS?.split(",").filter(Boolean) ?? [];
+  if (plugins.length === 0) {
+    throw new Error("Runtime packaging requires OPENCLAW_PLUGINS");
+  }
+  return plugins;
+}
+
 // Every OpenClaw patch deploy/runtime/Dockerfile applies, in order, as provenance records it under
 // `patches` (finding 2290). runtime-assets.test.ts checks this list against the Dockerfile.
 // `field` keeps the per-patch provenance names that existed before `patches`.
@@ -241,6 +251,7 @@ async function writeRuntimeInventory(
 }
 
 async function writeDependencyInputs(root: string, output: string): Promise<void> {
+  const plugins = selectedPlugins();
   await mkdir(output, { recursive: true });
   for (const name of await readdir(root)) {
     if (
@@ -251,16 +262,12 @@ async function writeDependencyInputs(root: string, output: string): Promise<void
       await cp(join(root, name), join(output, name), { recursive: true });
     }
   }
-  // Fork: the Konflux runtime image bundles diagnostics-otel
-  // (deploy/konflux/recipe-patches/runtime/plugin-ids.patch). The Debian recipe
-  // build does not bundle it; the extra dependency closure it installs is
-  // unused there.
   const selected = execFileSync(
     process.execPath,
     [
       join(root, "scripts/lib/docker-plugin-selection.mjs"),
       join(root, "extensions"),
-      "codex,diagnostics-otel,slack",
+      plugins.join(","),
       "--required-bundled",
       join(root, "package.json"),
     ],
@@ -371,27 +378,8 @@ async function pruneUnusedDependencies(root: string): Promise<void> {
   }
 }
 
-// Fork: the Konflux assembly bundles diagnostics-otel next to codex and slack;
-// plugin-ids.patch passes that list to `package`. The upstream recipe invokes
-// `package` without the argument, so its provenance keeps matching the
-// plugins it actually bundles.
-function bundledPlugins(argument: string | undefined): string[] {
-  if (argument === undefined) {
-    return ["codex", "slack"];
-  }
-  const parsed: unknown = JSON.parse(argument);
-  if (!Array.isArray(parsed) || parsed.some((plugin) => typeof plugin !== "string")) {
-    throw new Error("Expected a JSON array of bundled plugin ids.");
-  }
-  return parsed;
-}
-
-async function packageRuntime(
-  root: string,
-  output: string,
-  manifestPath: string,
-  plugins: string[],
-): Promise<void> {
+async function packageRuntime(root: string, output: string, manifestPath: string): Promise<void> {
+  const plugins = selectedPlugins();
   const source = await readOpenclawSource(manifestPath);
   if (process.env.GIT_COMMIT !== source.commit) {
     throw new Error("GIT_COMMIT must match the OpenClaw source manifest");
@@ -474,7 +462,7 @@ async function inventoryFinalImage(
   await writeFile(provenancePath, `${JSON.stringify(provenance, null, 2)}\n`);
 }
 
-const [command, sourceRoot, output, manifestPath, pluginsJson] = process.argv.slice(2);
+const [command, sourceRoot, output, manifestPath] = process.argv.slice(2);
 const usage = "Expected inputs, package, or inventory with source root and output directory.";
 if (sourceRoot === undefined || output === undefined) {
   throw new Error(usage);
@@ -486,7 +474,7 @@ if (command === "inputs") {
   if (!manifestPath) {
     throw new Error("Runtime packaging requires the OpenClaw source manifest path");
   }
-  await packageRuntime(root, output, manifestPath, bundledPlugins(pluginsJson));
+  await packageRuntime(root, output, manifestPath);
 } else if (command === "inventory") {
   if (manifestPath === undefined) {
     throw new Error("Runtime inventory requires the download client selection path");
