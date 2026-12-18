@@ -16,7 +16,6 @@ holds at least one `*.patch` (it holds none today, so the patch is dormant).
 
 | Patch | What it does | The upstream change that removes it |
 |---|---|---|
-| `runtime/plugin-ids.patch` | Bundles `diagnostics-otel` next to `codex` and `slack` in the build (`OPENCLAW_INTERNAL_DOCKER_BUILD_PLUGIN_IDS`, `OPENCLAW_EXTENSIONS`, the JS plugin array, the `openclaw.plugin.json` check) | Make the bundled plugin list a build argument |
 | `runtime/sticky-tmp.patch` | Restores `chmod 1777 /tmp` in the two bridge-test `RUN`s: OpenClaw refuses temp roots under a group/world-writable ancestor without the sticky bit, and CI build storage loses that bit | None expected; a CI-storage quirk, stays downstream |
 | `runtime/test-runner-tuning.patch` | Raises the gateway test helper RPC timeout to 30 s and retries the flaky worker identity transport cases, for slow CI runners; applies on top of `sticky-tmp.patch` | None expected; a CI-runner quirk, stays downstream |
 | `runtime/openclaw-fork-patches.patch` | Applies `deploy/konflux/openclaw-patches/*.patch` to the OpenClaw source in the `openclaw-source` stage, like the bridge patches above it | An optional extra-patches hook in the recipe |

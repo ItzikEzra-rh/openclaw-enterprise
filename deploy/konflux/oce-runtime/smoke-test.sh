@@ -59,8 +59,8 @@ assert_ok "codex --version matches OPENAI_CODEX_VERSION" \
     grep -qxF "codex-cli ${CODEX_VERSION}" <<< "$CODEX_OUTPUT"
 assert_ok "Codex plugin is bundled" podman run --rm "$IMAGE" test -f /app/dist/extensions/codex/openclaw.plugin.json
 assert_ok "Diagnostics OpenTelemetry plugin is bundled" podman run --rm "$IMAGE" test -f /app/dist/extensions/diagnostics-otel/openclaw.plugin.json
-# The Konflux assembly bundles this plugin (plugin-ids recipe patch); the CI
-# lane's startup test no longer covers it, because that lane builds the
+# The Konflux assembly bundles this plugin (OPENCLAW_PLUGINS build argument);
+# the CI lane's startup test no longer covers it, because that lane builds the
 # unpatched upstream recipe. Prove the entry point and dependencies here.
 assert_ok "Diagnostics OpenTelemetry plugin entry point and dependencies resolve" podman run --rm "$IMAGE" node -e '
   const fs = require("node:fs");
