@@ -25,13 +25,13 @@ arches:
     name: gzip
     evr: 1.15-1.1.hum1
     sourcerpm: gzip-1.15-1.1.hum1.src.rpm
-  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/aarch64/Packages/l/less-710-3.1.hum1.aarch64.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/aarch64/Packages/l/less-710-4.hum1.aarch64.rpm
     repoid: public-hummingbird-aarch64-rpms
-    size: 240409
-    checksum: sha256:89a169fdb74472b4f09736fbd24e06b970eddf4bb127745191ab35049828b3a1
+    size: 240560
+    checksum: sha256:bf5a2a317566da5baa28c8755afb78c80596fcdc3732e0e22e778288370c1a7a
     name: less
-    evr: 710-3.1.hum1
-    sourcerpm: less-710-3.1.hum1.src.rpm
+    evr: 710-4.hum1
+    sourcerpm: less-710-4.hum1.src.rpm
   - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/aarch64/Packages/l/libedit-3.1-60.20260512cvs.1.hum1.aarch64.rpm
     repoid: public-hummingbird-aarch64-rpms
     size: 115191
@@ -79,12 +79,12 @@ arches:
     checksum: sha256:99a888f318426127d9b812a63cd42f6b8be659b0c14476c039234661b506ecd8
     name: gzip
     evr: 1.15-1.1.hum1
-  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/l/less-710-3.1.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/l/less-710-4.hum1.src.rpm
     repoid: public-hummingbird-source-rpms
-    size: 1159596
-    checksum: sha256:c44db19edd7645c2148741fa8fe2d7728097c3cd9ff5bd086c85952168f74f61
+    size: 1159549
+    checksum: sha256:5d28a09695b641ef3d96d8d10ff50bee15be5a74d1d46a5ce356a4c34177526b
     name: less
-    evr: 710-3.1.hum1
+    evr: 710-4.hum1
   - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/l/libedit-3.1-60.20260512cvs.1.hum1.src.rpm
     repoid: public-hummingbird-source-rpms
     size: 587810
@@ -127,13 +127,13 @@ arches:
     name: gzip
     evr: 1.15-1.1.hum1
     sourcerpm: gzip-1.15-1.1.hum1.src.rpm
-  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/x86_64/Packages/l/less-710-3.1.hum1.x86_64.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/x86_64/Packages/l/less-710-4.hum1.x86_64.rpm
     repoid: public-hummingbird-x86_64-rpms
-    size: 246388
-    checksum: sha256:6c2ebcf71570e69906b545f553ebb78e2702a7e8ce666f018c85e18926218ca9
+    size: 246521
+    checksum: sha256:86865d017363400d3383ca6cf8b2cff657c729dfe28ec53be6325c7758e2dd8f
     name: less
-    evr: 710-3.1.hum1
-    sourcerpm: less-710-3.1.hum1.src.rpm
+    evr: 710-4.hum1
+    sourcerpm: less-710-4.hum1.src.rpm
   - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/x86_64/Packages/l/libedit-3.1-60.20260512cvs.1.hum1.x86_64.rpm
     repoid: public-hummingbird-x86_64-rpms
     size: 119358
@@ -181,12 +181,12 @@ arches:
     checksum: sha256:99a888f318426127d9b812a63cd42f6b8be659b0c14476c039234661b506ecd8
     name: gzip
     evr: 1.15-1.1.hum1
-  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/l/less-710-3.1.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/l/less-710-4.hum1.src.rpm
     repoid: public-hummingbird-source-rpms
-    size: 1159596
-    checksum: sha256:c44db19edd7645c2148741fa8fe2d7728097c3cd9ff5bd086c85952168f74f61
+    size: 1159549
+    checksum: sha256:5d28a09695b641ef3d96d8d10ff50bee15be5a74d1d46a5ce356a4c34177526b
     name: less
-    evr: 710-3.1.hum1
+    evr: 710-4.hum1
   - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/l/libedit-3.1-60.20260512cvs.1.hum1.src.rpm
     repoid: public-hummingbird-source-rpms
     size: 587810
