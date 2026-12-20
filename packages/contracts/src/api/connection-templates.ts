@@ -1,5 +1,5 @@
 import { Type } from "typebox";
-import { STANDARD_HTTP_METHODS, staticKeyHttpMethodPattern } from "../connection-templates.ts";
+import { STANDARD_HTTP_METHODS, explicitHttpMethodPattern } from "../connection-templates.ts";
 import { ConnectionTemplateId, Meta, NamespaceId } from "./common.ts";
 import { HttpsUrl, OAuthScope } from "./oauth.ts";
 
@@ -26,11 +26,11 @@ const ConnectionEndpointSchema = Type.Object(
   },
   strict,
 );
-const StaticKeyDestinationsSchema = Type.Array(
+const ExplicitDestinationsSchema = Type.Array(
   Type.Object(
     {
       ...Destination,
-      methods: Type.Array(Type.String({ pattern: staticKeyHttpMethodPattern.source }), {
+      methods: Type.Array(Type.String({ pattern: explicitHttpMethodPattern.source }), {
         minItems: 1,
         maxItems: 128,
         uniqueItems: true,
@@ -67,13 +67,15 @@ const Parameters = Type.Record(
   Type.String({ maxLength: 1024 }),
   { maxProperties: 32 },
 );
+const authorizationCode = Type.Literal("authorization_code");
 const fields = {
+  grantType: authorizationCode,
   scopes: Scopes,
   authorizationParameters: Type.Optional(Parameters),
 };
-const staticTemplate = {
-  mode: Type.Literal("static"),
-  destinations: StaticKeyDestinationsSchema,
+const explicitTemplate = {
+  mode: Type.Union([Type.Literal("static"), Type.Literal("gcp-workload-identity")]),
+  destinations: ExplicitDestinationsSchema,
 };
 const manual = {
   setup: Type.Literal("manual"),
@@ -95,6 +97,7 @@ const serverScopes = {
   scopes: Type.Array(OAuthScope, { minItems: 1, uniqueItems: true }),
 };
 const sharedMcp = {
+  grantType: authorizationCode,
   setup: Type.Literal("mcp_discovery"),
   issuer: HttpsUrl,
   authorizationParameters: Type.Optional(Parameters),
@@ -108,11 +111,24 @@ const sharedMcp = {
 const expectedVersion = Type.Integer({ minimum: 1 });
 const create = { displayName: DisplayName, namespaceId: Type.Optional(NamespaceId) };
 const rename = { displayName: Type.Optional(DisplayName) };
+const jwtBearer = Type.Object(
+  {
+    grantType: Type.Literal("jwt_bearer"),
+    setup: Type.Literal("manual"),
+    tokenUrl: HttpsUrl,
+    audience: Type.String({ minLength: 1, pattern: "\\S" }),
+    subjectMode: Type.Union([Type.Literal("client"), Type.Literal("omit")]),
+    scopePlacement: Type.Union([Type.Literal("form"), Type.Literal("jwt")]),
+    scopes: Type.Array(OAuthScope, { uniqueItems: true }),
+  },
+  { ...strict, title: "JWT Bearer" },
+);
 const manualTemplate = {
   mode: Type.Literal("oauth"),
   oauthMetadata: Type.Object({ ...fields, ...manual }, strict),
   destinations: Type.Array(ConnectionEndpointSchema, { minItems: 1 }),
 };
+const signingTemplate = { ...manualTemplate, oauthMetadata: jwtBearer };
 const singleServer = {
   mode: Type.Literal("oauth"),
   oauthMetadata: Type.Object({ ...fields, ...mcp }, strict),
@@ -122,8 +138,12 @@ const sharedServers = {
   oauthMetadata: Type.Object(sharedMcp, strict),
 };
 export const CreateConnectionTemplateBody = Type.Union([
-  Type.Object({ ...create, ...staticTemplate }, { ...strict, title: "Static key" }),
+  Type.Object(
+    { ...create, ...explicitTemplate },
+    { ...strict, title: "Static key or Google workload identity" },
+  ),
   Type.Object({ ...create, ...manualTemplate }, { ...strict, title: "Manual OAuth" }),
+  Type.Object({ ...create, ...signingTemplate }, { ...strict, title: "JWT Bearer" }),
   Type.Object({ ...create, ...singleServer }, { ...strict, title: "OAuth via MCP discovery" }),
   Type.Object(
     { ...create, ...sharedServers },
@@ -132,10 +152,17 @@ export const CreateConnectionTemplateBody = Type.Union([
 ]);
 export const UpdateConnectionTemplateBody = Type.Union([
   Type.Object({ displayName: DisplayName }, { ...strict, title: "Rename only" }),
-  Type.Object({ ...rename, ...staticTemplate }, { ...strict, title: "Static key" }),
+  Type.Object(
+    { ...rename, ...explicitTemplate },
+    { ...strict, title: "Static key or Google workload identity" },
+  ),
   Type.Object(
     { ...rename, ...manualTemplate, expectedVersion: Type.Optional(expectedVersion) },
     { ...strict, title: "Manual OAuth" },
+  ),
+  Type.Object(
+    { ...rename, ...signingTemplate, expectedVersion: Type.Optional(expectedVersion) },
+    { ...strict, title: "JWT Bearer" },
   ),
   Type.Object(
     { ...rename, ...singleServer, expectedVersion: Type.Optional(expectedVersion) },
@@ -183,6 +210,7 @@ export const OAuthConnectionTemplateVersionSchema = Type.Object(
     mode: Type.Literal("oauth"),
     oauthMetadata: Type.Object(
       {
+        grantType: authorizationCode,
         setup: Type.Union([Type.Literal("manual"), Type.Literal("mcp_discovery")]),
         issuer: HttpsUrl,
         authorizationUrl: HttpsUrl,
@@ -224,17 +252,21 @@ export const OAuthConnectionTemplateVersionSchema = Type.Object(
   },
   { $id: "OAuthConnectionTemplateVersion", title: "OAuth connection template version", ...strict },
 );
-export const StaticKeyConnectionTemplateVersionSchema = Type.Object(
+export const JwtBearerConnectionTemplateVersionSchema = Type.Object(
+  { ...OAuthConnectionTemplateVersionSchema.properties, oauthMetadata: jwtBearer },
+  { ...strict, $id: "JwtBearerConnectionTemplateVersion", title: "JWT Bearer template version" },
+);
+export const ExplicitMethodsConnectionTemplateVersionSchema = Type.Object(
   {
-    ...staticTemplate,
+    ...explicitTemplate,
     templateId: ConnectionTemplateId,
     version: Type.Integer({ minimum: 1 }),
     createdAt: Type.String(),
   },
   {
     ...strict,
-    $id: "StaticKeyConnectionTemplateVersion",
-    title: "Static-key connection template version",
+    $id: "ExplicitMethodsConnectionTemplateVersion",
+    title: "Template version (static key or Google workload identity)",
   },
 );
 export const ConnectionTemplateSchema = Type.Object(
@@ -243,7 +275,8 @@ export const ConnectionTemplateSchema = Type.Object(
     id: ConnectionTemplateId,
     current: Type.Union([
       Type.Ref("OAuthConnectionTemplateVersion"),
-      Type.Ref("StaticKeyConnectionTemplateVersion"),
+      Type.Ref("JwtBearerConnectionTemplateVersion"),
+      Type.Ref("ExplicitMethodsConnectionTemplateVersion"),
     ]),
     createdAt: Type.String(),
   },

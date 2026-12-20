@@ -95,6 +95,7 @@ const manual = {
   displayName: "Engineering mail",
   mode: "oauth",
   oauthMetadata: {
+    grantType: "authorization_code",
     setup: "manual",
     issuer,
     authorizationUrl: issuer + "/authorize",
@@ -174,14 +175,16 @@ test(
     assert.ok(catalog.json().data.some((entry: { id: string }) => entry.id === scopedId));
     const sharedOAuthId = await createManualDraft(inject);
     const oauthId = await createManualDraft(inject, namespaceId);
-    await installClientOwner(controller, state);
-    const registered = await inject("POST", "/credential-clients", clientInput(namespaceId));
-    assert.equal(registered.statusCode, 201, registered.body);
     const usable = async (id: string) => {
       const result = await inject("GET", `/namespaces/${id}/connection-templates`);
       assert.equal(result.statusCode, 200, result.body);
       return result.json().data.map((entry: { id: string }) => entry.id);
     };
+    // The catalog is editable without a TokenService, but it cannot enroll a Source.
+    assert.deepEqual(await usable(namespaceId), []);
+    await installClientOwner(controller, state);
+    const registered = await inject("POST", "/credential-clients", clientInput(namespaceId));
+    assert.equal(registered.statusCode, 201, registered.body);
     // OAuth Templates are available independently of whether a Client has been registered.
     const ownerTemplates = await usable(namespaceId);
     const peerTemplates = await usable(peerId);
@@ -297,6 +300,7 @@ test(
     const discoveredFamily = await inject("PATCH", path, {
       mode: "oauth",
       oauthMetadata: {
+        grantType: "authorization_code",
         setup: "mcp_discovery",
         serverUrl: "https://127.0.0.1/metadata",
         issuer: "https://issuer.example.test",
@@ -1609,7 +1613,12 @@ test(
     const config = {
       displayName: "Team messaging",
       mode: "oauth",
-      oauthMetadata: { setup: "mcp_discovery", serverUrl, issuer: selected.json().data.issuer },
+      oauthMetadata: {
+        grantType: "authorization_code",
+        setup: "mcp_discovery",
+        serverUrl,
+        issuer: selected.json().data.issuer,
+      },
     };
     assert.equal(
       (
@@ -1673,6 +1682,7 @@ test(
         displayName: "Team messaging and archive",
         mode: "oauth",
         oauthMetadata: {
+          grantType: "authorization_code",
           setup: "mcp_discovery",
           issuer: endpoints.issuer,
           mcpServers: [inbox, peer],

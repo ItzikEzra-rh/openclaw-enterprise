@@ -178,10 +178,13 @@ if (writesConnection) {
   const secretDriver = createTestSecretDriver();
   controller.registerDriver(secretDriver);
   controller.selectDriver("secret", secretDriver.id);
-  const {
-    OAuthAccountTokens,
-  }: typeof import("../../apps/controller/src/backends/token-service/oauth-connection.ts") =
+  // This helper also runs against candidate images built before the token manager rename.
+  type TokenManager =
+    typeof import("../../apps/controller/src/backends/token-service/oauth-connection.ts").RenewableAccessTokens;
+  const backend: { RenewableAccessTokens?: TokenManager; OAuthAccountTokens?: TokenManager } =
     await import(`${controllerPath}/backends/token-service/oauth-connection.ts`);
+  const RenewableAccessTokens = backend.RenewableAccessTokens ?? backend.OAuthAccountTokens;
+  assert.ok(RenewableAccessTokens);
   // The selected candidate image can predate the move into the occ directory.
   const driver = `${controllerPath}/drivers/token-service/occ/driver.ts`;
   const {
@@ -198,7 +201,7 @@ if (writesConnection) {
     instanceId,
     state,
     undefined,
-    new OAuthAccountTokens(
+    new RenewableAccessTokens(
       state,
       secretDriver,
       controller.resolveConnectionClient.bind(controller),
@@ -321,9 +324,13 @@ try {
       // Use the selected image's contract, including releases before OAuth metadata was nested.
       const createTemplate = occApiRoutes.find((r) => r.operationId === "createConnectionTemplate");
       assert.ok(createTemplate);
-      const nested = createTemplate.schema.body.anyOf.some((c) =>
-        Object.hasOwn(c.properties, "oauthMetadata"),
+      const manual = createTemplate.schema.body.anyOf.find(
+        (c) =>
+          "oauthMetadata" in c.properties &&
+          "authorizationUrl" in c.properties.oauthMetadata.properties,
       );
+      const nested =
+        manual && "oauthMetadata" in manual.properties && manual.properties.oauthMetadata;
       const fields = {
         issuer,
         authorizationUrl: issuer + "/authorize",
@@ -338,7 +345,14 @@ try {
           namespaceId: input.namespaceId,
           displayName: "Compatibility",
           ...(nested
-            ? { mode: "oauth", oauthMetadata: { setup: "manual", ...fields } }
+            ? {
+                mode: "oauth",
+                oauthMetadata: {
+                  setup: "manual",
+                  ...fields,
+                  ...("grantType" in nested.properties && { grantType: "authorization_code" }),
+                },
+              }
             : { mode: "manual", ...fields }),
           destinations: [{ host: "api.example.test", port: 443, path: "/" }],
         },

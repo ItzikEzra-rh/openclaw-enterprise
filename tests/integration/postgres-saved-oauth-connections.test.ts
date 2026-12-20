@@ -10,7 +10,7 @@ import {
   renewalRetry,
 } from "./oauth-endpoint-cases.ts";
 import { betterAuthIssuer } from "../../apps/controller/src/auth/index.ts";
-import { OAuthAccountTokens } from "../../apps/controller/src/backends/token-service/oauth-connection.ts";
+import { RenewableAccessTokens } from "../../apps/controller/src/backends/token-service/oauth-connection.ts";
 import { scheduleTokenServiceMaintenance } from "../../apps/controller/src/composition/token-service.ts";
 import { VaultSecretDriver } from "../../apps/controller/src/drivers/secret/vault.ts";
 import { readTestVaultConfiguration } from "../helpers/vault-configuration.ts";
@@ -120,6 +120,7 @@ test(
     const { app, adminAccount, controller, pool, state } = f.context;
     const destinations = [{ host: "api.scope.test", port: 443, path: "/resource" }];
     const settings = {
+      grantType: "authorization_code",
       setup: "manual",
       issuer: localIssuer,
       authorizationUrl: controlled.authorizationUrl,
@@ -344,7 +345,6 @@ test(
         assert.ok(start?.scheduledVersion);
         assert.equal(start.due, false);
         const ref = {
-          kind: "oauth_refresh_token" as const,
           namespaceId,
           sourceId: source.id,
           secret: start.secret,
@@ -353,7 +353,7 @@ test(
         const offset = deliveries.length;
         const accepted = Promise.withResolvers<string>();
         const release = Promise.withResolvers<void>();
-        const replica = new OAuthAccountTokens(
+        const replica = new RenewableAccessTokens(
           state,
           secrets,
           controller.resolveConnectionClient.bind(controller),
@@ -419,7 +419,7 @@ test(
             release.resolve();
             await late;
             assert.deepEqual(await readScheduleRow(), stopped, "late failure restarted renewal");
-            const scan = await owner.maintainOAuthSources(10);
+            const scan = await owner.maintainAccessTokenSources(10);
             assert.equal(scan.failed, false);
             assert.equal(scan.deliveryFailed, false);
             assert.deepEqual(
@@ -497,7 +497,7 @@ test(
             }
             // A's return must not wake a sender immediately. Check a real scan,
             // then make the SQL timer due explicitly without waiting for wall time.
-            const early = await owner.maintainOAuthSources(10);
+            const early = await owner.maintainAccessTokenSources(10);
             assert.equal(early.failed, false);
             assert.equal(early.deliveryFailed, false);
             assert.deepEqual(deliveries.slice(offset), [{ version: newer, due: false }]);
@@ -509,7 +509,7 @@ test(
             assert.deepEqual(observed, pending, "late notification rewrote the schedule");
           }
 
-          const result = await owner.maintainOAuthSources(10);
+          const result = await owner.maintainAccessTokenSources(10);
           assert.equal(result.failed, false);
           assert.equal(result.deliveryFailed, false);
           const expected = [{ version: newer, due: false }];
@@ -670,7 +670,7 @@ test(
       instanceId,
       state,
       undefined,
-      new OAuthAccountTokens(state, secretDriver, resolveClient),
+      new RenewableAccessTokens(state, secretDriver, resolveClient),
     );
     controller.registerDriver(tokenOwner);
     controller.selectDriver("token_service", tokenOwner.id);
@@ -724,6 +724,7 @@ test(
     const manualConfig = {
       mode: "oauth",
       oauthMetadata: {
+        grantType: "authorization_code",
         setup: "manual",
         issuer,
         authorizationUrl: `${issuer}/protocol/openid-connect/auth`,
@@ -849,7 +850,13 @@ test(
     const mcpConfig = {
       displayName: "Scope selection",
       mode: "oauth",
-      oauthMetadata: { setup: "mcp_discovery", issuer, serverUrl, scopes: ["openid", "profile"] },
+      oauthMetadata: {
+        grantType: "authorization_code",
+        setup: "mcp_discovery",
+        issuer,
+        serverUrl,
+        scopes: ["openid", "profile"],
+      },
     };
     const mcp = await inject("POST", "/connection-templates", { ...mcpConfig, namespaceId });
     assert.equal(mcp.statusCode, 201, mcp.body);
