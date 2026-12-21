@@ -770,6 +770,57 @@ class PrepareInputsTests(unittest.TestCase):
             chart_labels["gateway.envoyproxy.io/owning-gateway-name"],
         )
 
+    def test_kube_api_egress_selects_tenant_bindings_cronjob(self):
+        helm = shutil.which("helm")
+        if helm is None:
+            if os.environ.get("CI"):
+                self.fail("helm is not on PATH; the chart render guard cannot run")
+            self.skipTest("Install helm on PATH to render the tenant bindings CronJob.")
+        self.prepare()
+        # Render as the README routing section does: the same upgrade enables
+        # private routing and the automatic tenant RoleBindings.
+        values = self.inputs / "tenant-bindings-values.yaml"
+        shutil.copyfile(self.inputs / "values.yaml", values)
+        result = self.run_command(
+            "yq", "-i",
+            '.gatewayRouting.enabled = true | '
+            '.gatewayRouting.gatewayClassName = "eg" | '
+            '.gatewayRouting.private.apiKeySecretName = "occ-private-gateway-key" | '
+            '.tenantRoleBindings.enabled = true',
+            str(values),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.run_command(
+            helm, "template", "oce",
+            str(REPOSITORY / "deploy/helm/openclaw-enterprise"),
+            "--namespace", "openclaw-system",
+            "-f", str(values),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rendered = self.directory / "tenant-bindings-rendered.yaml"
+        rendered.write_text(result.stdout)
+        result = self.run_command(
+            "yq", "eval-all", "-o=json", "-I=0",
+            '[select(.kind == "CronJob")]', str(rendered),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        cronjobs = json.loads(result.stdout)
+        self.assertEqual(len(cronjobs), 1, "chart rendered no tenant bindings CronJob")
+        pod_template = cronjobs[0]["spec"]["jobTemplate"]["spec"]["template"]
+        labels = pod_template["metadata"]["labels"]
+        selector = self.yaml_document(
+            RHOAI / "manifests/openshift/base/control-plane/"
+            "control-plane-kube-api-egress.yaml"
+        )["spec"]["podSelector"]
+        # The chart's own policy opens the Service port only. OVN-Kubernetes
+        # checks the translated endpoint, so a CronJob that this policy does
+        # not select ends every run on a timeout and no Namespace gets Ready.
+        for key, value in selector["matchLabels"].items():
+            self.assertEqual(labels.get(key), value)
+        for expression in selector["matchExpressions"]:
+            self.assertEqual(expression["operator"], "In")
+            self.assertIn(labels.get(expression["key"]), expression["values"])
+
     def test_image_pins_overlay_matches_gateway_values(self):
         # The dashboard and mTLS procedures pass openshell-image-pins.yaml over
         # a saved gateway values snapshot; the overlay must carry exactly the

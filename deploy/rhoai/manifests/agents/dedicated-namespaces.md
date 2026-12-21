@@ -152,11 +152,11 @@ with their Principal ID.
 
 ## Prepare the backing namespace
 
-If your cluster has
-[automatic tenant preparation](../openshift/tenant-reconciler/README.md)
-and OCC created the backing namespace, wait for **Ready** in OCC. Then go to
+If OCC created the backing namespace, the
+[tenant RoleBindings CronJob](../openshift/README.md#enable-private-agent-routing)
+prepares it: wait for **Ready** in OCC. Then go to
 [Prepare the Agent Gateway](#prepare-the-agent-gateway).
-For other Namespaces, use the manual steps below.
+For a Namespace on an existing OpenShift namespace, use the manual steps below.
 
 Use the ID shown under the Namespace name in OCC. Run these commands from the
 repository root with the target OpenShift cluster selected. Your OpenShift
