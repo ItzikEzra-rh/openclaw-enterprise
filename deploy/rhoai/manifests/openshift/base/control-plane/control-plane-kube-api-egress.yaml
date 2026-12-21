@@ -13,7 +13,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: In
-        values: [api, worker, upgrade-preflight]
+        values: [api, worker, upgrade-preflight, tenant-bindings]
   policyTypes: [Egress]
   egress:
     - to:

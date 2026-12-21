@@ -13,7 +13,6 @@ deploy/rhoai/manifests/openshift/
 ├── overlays/test/                 Test profile, with a Kustomization for each stage
 ├── openshell-git/                 Optional service-CA resources for protected Git
 ├── openshell-mtls/                mTLS gateway profile and dashboard values
-├── tenant-reconciler/             opt-in setup for OCC-managed Namespaces
 └── ../../scripts/                 prepare-kustomize, verify-images, resolve-images, grant-tenant-access
 ```
 
@@ -64,11 +63,6 @@ deployment overrides. Review the storage class and operator pins against the
 target cluster. Private stage directories use mode `0700` and their files mode
 `0600`; do not commit private patches or rendered credentials.
 
-## Automate tenant preparation
-
-After you enable private routing, a cluster administrator can
-[enable automatic preparation for OCC-managed Namespaces](tenant-reconciler/README.md).
-
 ## Enable private Agent routing
 
 Dedicated Codex storage needs private Envoy routing; OCC rejects a revision while
@@ -110,7 +104,8 @@ Expect the GatewayClass `Accepted` condition to be `True`. Then create a private
 routing key and enable routing. `prepare-inputs` writes the private Gateway
 hostname with the full cluster DNS name; keep it, because the chart derives the
 short `.svc` form from an empty value and the sandbox resolver cannot resolve
-that form.
+that form. The same upgrade enables the automatic tenant RoleBindings of the
+chart: a CronJob then prepares each backing namespace that OCC creates.
 
 ```bash
 test -e "$OCC_INPUT_DIRECTORY/gateway-api-key" || \
@@ -127,7 +122,8 @@ yq -e '(.gatewayRouting.private.hostname // "") != ""' \
   { echo 'gatewayRouting.private.hostname is empty; run prepare-inputs bootstrap.' >&2; exit 1; }
 yq -i '.gatewayRouting.enabled = true |
   .gatewayRouting.gatewayClassName = "eg" |
-  .gatewayRouting.private.apiKeySecretName = "occ-private-gateway-key"' \
+  .gatewayRouting.private.apiKeySecretName = "occ-private-gateway-key" |
+  .tenantRoleBindings.enabled = true' \
   "$OCC_INPUT_DIRECTORY/values.yaml"
 helm upgrade --install oce "$OCE_CHECKOUT/deploy/helm/openclaw-enterprise" \
   --namespace openclaw-system -f "$OCC_INPUT_DIRECTORY/values.yaml" \
@@ -180,6 +176,37 @@ Then complete
 [Enable routing for existing Namespaces and Agents](../../../../docs/guides/deploy/workspace-routing.md#enable-routing-for-existing-namespaces-and-agents),
 skipping the existing-Agent redeployment steps when there is no Agent yet. Finish
 with ready API and worker Deployments and `Programmed=True` on the Gateway.
+
+Last, give the tenant RoleBindings CronJob its access. It has none until you
+create its ClusterRoleBinding. As the
+[upstream procedure](../../../../docs/guides/deploy/production-agents.md#enable-automatic-tenant-rolebindings)
+requires, first check that the admission policies of the chart refuse these
+two server dry runs:
+
+```bash
+export TENANT_NAMESPACE="$(oc get namespaces \
+  -l "openclaw.dev/namespace=$OCC_NAMESPACE" -o jsonpath='{.items[0].metadata.name}')"
+oc -n openclaw-system create rolebinding oce-openclaw-tenant-bindings-admission-probe \
+  --clusterrole=oce-openclaw-tenant-api \
+  --serviceaccount=openclaw-system:openclaw-enterprise-api --dry-run=server
+oc label namespace "$TENANT_NAMESPACE" \
+  app.kubernetes.io/managed-by=admission-check --overwrite --dry-run=server
+```
+
+The first must report `Tenant bindings require an active managed Namespace`,
+and the second
+`Only the OCC Worker can change managed Namespace identity markers`. Then:
+
+```bash
+oc create clusterrolebinding oce-openclaw-tenant-bindings \
+  --clusterrole=oce-openclaw-tenant-bindings \
+  --serviceaccount=openclaw-system:openclaw-enterprise-tenant-bindings
+```
+
+From now on, a Namespace that OCC creates becomes **Ready** within about a
+minute, with no grant command. A Namespace on an existing OpenShift namespace
+still needs
+[manual preparation](../../agents/dedicated-namespaces.md#prepare-the-backing-namespace).
 
 <a id="control-ui-route"></a>
 
