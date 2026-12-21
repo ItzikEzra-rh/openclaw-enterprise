@@ -52,6 +52,11 @@ oc -n default get endpointslices -l kubernetes.io/service-name=kubernetes -o jso
   jq -e '[.items[].ports[] | select(.protocol == "TCP") | .port] | unique |
     if length > 0 and all(type == "number") then map({protocol:"TCP", port:.})
     else error("expected Kubernetes API TCP ports") end' > "$OCC_INPUT_DIRECTORY/api-ports.json"
+# OVN-Kubernetes applies egress policy after the kubernetes Service translates
+# port 443, so the chart policies must open the API server port.
+export API_PORT
+API_PORT=$(jq -er 'if length == 1 then .[0].port
+  else error("expected one Kubernetes API TCP port") end' "$OCC_INPUT_DIRECTORY/api-ports.json")
 oc -n openshift-ingress get pods \
   -l ingresscontroller.operator.openshift.io/deployment-ingresscontroller=default -o json |
   jq -e '[.items[].status.podIP] | unique |
@@ -100,6 +105,7 @@ if [[ "$mode" == bootstrap ]]; then
       "cidrs":load(strenv(OCC_INPUT_DIRECTORY) + "/router-cidrs.json"),
       "clientAddressHeader":"x-forwarded-for"} |
     .cluster.cidrs = [strenv(API_SERVICE_CIDR)] + load(strenv(OCC_INPUT_DIRECTORY) + "/api-cidrs.json") |
+    .cluster.port = env(API_PORT) |
     .controlPlane.nodeSelector = {"oce-role":"control"} |
     # Let the stock restricted-v2 SCC assign the control plane UID and fsGroup.
     .controlPlane.podIdentity = "admission" |
@@ -141,7 +147,8 @@ else
   # configured proxy preset and header.
   yq -i '.database.cidrs = [strenv(PG_POD_CIDR)] |
     .api.trustedProxy.cidrs = load(strenv(OCC_INPUT_DIRECTORY) + "/router-cidrs.json") |
-    .cluster.cidrs = [strenv(API_SERVICE_CIDR)] + load(strenv(OCC_INPUT_DIRECTORY) + "/api-cidrs.json")' \
+    .cluster.cidrs = [strenv(API_SERVICE_CIDR)] + load(strenv(OCC_INPUT_DIRECTORY) + "/api-cidrs.json") |
+    .cluster.port = env(API_PORT)' \
     "$OCC_INPUT_DIRECTORY/values.yaml"
 fi
 

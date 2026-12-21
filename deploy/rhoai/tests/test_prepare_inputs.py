@@ -214,6 +214,17 @@ class PrepareInputsTests(unittest.TestCase):
         )
         self.assertEqual(values["gatewayRouting"]["enabled"], False)
 
+    def test_bootstrap_sets_the_api_server_port(self):
+        # OVN-Kubernetes applies egress policy after the kubernetes Service
+        # translates port 443. The chart policies that use cluster.port must
+        # open the API server port of the EndpointSlice, not the default 443.
+        self.prepare()
+        cluster = self.yaml_document(self.inputs / "values.yaml")["cluster"]
+        self.assertEqual(cluster["port"], 6443)
+        self.assertEqual(
+            cluster["cidrs"], ["172.30.0.1/32", "10.0.0.1/32", "10.0.0.2/32"]
+        )
+
     def test_bootstrap_selects_admission_assigned_pod_identity(self):
         # The stock restricted-v2 SCC assigns UIDs and fsGroups only when the
         # chart and Compute omit the fixed 1000 defaults.
@@ -820,6 +831,23 @@ class PrepareInputsTests(unittest.TestCase):
         for expression in selector["matchExpressions"]:
             self.assertEqual(expression["operator"], "In")
             self.assertIn(labels.get(expression["key"]), expression["values"])
+        # The chart's own policy opens the API server port that prepare-inputs
+        # found, to the Service address and to each endpoint.
+        result = self.run_command(
+            "yq", "eval-all", "-o=json", "-I=0",
+            '[select(.kind == "NetworkPolicy" and '
+            '.metadata.name == "openclaw-enterprise-tenant-bindings")]',
+            str(rendered),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        policies = json.loads(result.stdout)
+        self.assertEqual(len(policies), 1)
+        rule = policies[0]["spec"]["egress"][0]
+        self.assertEqual(rule["ports"], [{"protocol": "TCP", "port": 6443}])
+        self.assertEqual(
+            [peer["ipBlock"]["cidr"] for peer in rule["to"]],
+            ["172.30.0.1/32", "10.0.0.1/32", "10.0.0.2/32"],
+        )
 
     def test_image_pins_overlay_matches_gateway_values(self):
         # The dashboard and mTLS procedures pass openshell-image-pins.yaml over
