@@ -114,8 +114,7 @@ temporary Job, applies no SQL, and confirms the Job's cleanup before
 reporting; `cleanup-preflight` reconciles an interrupted run. `preflight`
 compares the saved baseline against the live Installation Secret, so a
 stale `installation.yaml` surfaces here, without an outage, instead of at
-`apply` after the fleet has stopped. None of them needs stopped Agents,
-so run them while the fleet still serves:
+`apply` after the fleet has stopped. Run them while the fleet still serves:
 
 ```bash
 cd "$OCE_CHECKOUT"
@@ -123,6 +122,17 @@ cd "$OCE_CHECKOUT"
 "$OCC_CLI" installation upgrade migration check --profile "$OCC_PROFILE"
 "$OCC_CLI" installation upgrade preflight --profile "$OCC_PROFILE"
 ```
+
+A migration can refuse to run while an Agent has an active revision.
+`migration check` and `preflight` then exit 1 and name each running Agent
+with `Stop Agent`. For example, migration 0154
+(`MIGRATION_SANDBOX_NETWORK_POLICY_PENDING`) named every running Agent of an
+OpenShell Installation. `preflight` checks the startup of the candidate
+controller before it reports the migration: `preflight-api.log` and
+`preflight-worker.log` in its evidence directory end with
+`installation-startup-ready`. If the `Stop Agent` lines are the only
+blockers, stop the Agents as described below, run both commands again, and
+run `apply` only after both pass.
 
 If `plan` refuses a setting that the new release retires,
 [include the reviewed setting](../../docs/guides/deploy/production-upgrade.md#include-reviewed-settings)
@@ -184,9 +194,7 @@ Then run `apply`:
 ```
 
 `apply`, `migration apply`, and `resume` ask for `yes` at a terminal. When you
-redirect their output, pass `--auto-approve` before `--`. If `apply` exits 1
-with a conflict on `.spec.replicas`, see
-[Recover from a Helm conflict on `.spec.replicas`](#recover-from-a-helm-conflict-on-specreplicas).
+redirect their output, pass `--auto-approve` before `--`.
 
 Each fresh run prints its evidence directory. Keep it: `status`,
 `migration apply`, `resume`, and `cleanup-preflight` read the original RUN. If
@@ -244,94 +252,6 @@ while read -r stopped_namespace stopped_agent stopped_revision; do
     --retain-harness-overrides "$stopped_revision"
 done < "$OCC_INPUT_DIRECTORY/stopped-agents.txt"
 ```
-
-## Recover from a Helm conflict on `.spec.replicas`
-
-Helm 4 installs a release with server-side apply and keeps that method for
-upgrades: `helm get metadata oce --namespace openclaw-system` shows
-`applyMethod: ssa`. On such a release, `apply` fails after it stops the API
-and worker, on every upgrade until the helper changes how it stops them. It
-stops them with a JSON patch, and the patch moves the ownership of
-`.spec.replicas` from `helm` to the field manager `kubectl-patch`. Helm then
-refuses both Deployments:
-
-```text
-conflict occurred while applying object openclaw-system/openclaw-enterprise-api apps/v1, Kind=Deployment: Apply failed with 1 conflict: conflict with "kubectl-patch" using apps/v1: .spec.replicas
-```
-
-`apply` exits 1 and Helm records a `failed` revision. Both writers stay at
-zero replicas on the old image, and the Installation Secret can already hold
-the candidate. Keep the writers stopped: never scale the old Deployments.
-Finish the same run:
-
-1. Copy `$(dirname "$RUN")`, which also holds the journals of the run, to a
-   private backup for inspection. Never restore the copy over the original,
-   and never resume from it.
-2. Do the checks in
-   [Reconcile Helm and migration](../../docs/guides/deploy/production-upgrade-recovery.md#reconcile-helm-and-migration).
-   This procedure differs from that section in two points: it uses the result
-   of the hook Job in place of the selected-image check, and it uses an
-   ordinary `resume`, not `--recover-helm`. `migration check` refuses a
-   `failed` release. The `oce-initialization` hook Job runs the migration
-   program of the candidate controller image before Helm changes the
-   Deployments. The resume deletes that Job, so save its result first:
-
-   ```bash
-   oc --namespace openclaw-system get job oce-initialization \
-     --output 'jsonpath={.metadata.annotations.openclaw\.dev/upgrade-attempt}{"\n"}'
-   ls "$RUN/helm-attempts"
-   oc --namespace openclaw-system get pods --selector job-name=oce-initialization --output json |
-     jq '.items[].status.initContainerStatuses[] | {name, imageID, exitCode: .state.terminated.exitCode}' |
-     tee "$OCC_INPUT_DIRECTORY/oce-initialization-status.json"
-   oc --namespace openclaw-system logs job/oce-initialization --container migration |
-     tee "$OCC_INPUT_DIRECTORY/oce-initialization-migration.log"
-   ```
-
-   Continue only if the Job carries an attempt ID from `$RUN/helm-attempts`,
-   and its `migration` container ran the controller digest in `images.env`,
-   exited 0, and logged `migration.completed`. If not, run the
-   [selected-image check](../../docs/guides/deploy/separate-database-upgrade.md#run-a-selected-image-migration).
-3. Remove the `kubectl-patch` entry from `metadata.managedFields` of both
-   Deployments. The patch changes metadata only: the replicas stay 0, and the
-   Deployment generation that the stop receipt records does not change. The
-   patch fails if a Deployment does not have exactly one such entry, or if the
-   entry owns any other field. If it fails, stop: keep the writers stopped,
-   keep the evidence, and do not force the conflict.
-
-   ```bash
-   (
-     set -euo pipefail
-     for component in api worker; do
-       deployment="openclaw-enterprise-$component"
-       oc --namespace openclaw-system get deployment "$deployment" --output json --show-managed-fields |
-         jq '([.metadata.managedFields[].manager] | indices("kubectl-patch")) as $all |
-           if ($all | length) != 1 then error("expected exactly one kubectl-patch entry") else $all[0] end as $i | [
-           {op: "test", path: "/metadata/uid", value: .metadata.uid},
-           {op: "test", path: "/spec/replicas", value: 0},
-           {op: "test", path: "/metadata/managedFields/\($i)/manager", value: "kubectl-patch"},
-           {op: "test", path: "/metadata/managedFields/\($i)/fieldsV1", value: {"f:spec": {"f:replicas": {}}}},
-           {op: "remove", path: "/metadata/managedFields/\($i)"}]' |
-         oc --namespace openclaw-system patch deployment "$deployment" --type json --patch-file /dev/stdin
-       # No field manager owns .spec.replicas now, and the replicas are still 0.
-       oc --namespace openclaw-system get deployment "$deployment" --output json --show-managed-fields |
-         jq -e '.spec.replicas == 0 and
-           ([.metadata.managedFields[] | select(.fieldsV1["f:spec"]["f:replicas"]?)] | length == 0)'
-     done
-   )
-   ```
-
-4. Resume the original run. After `--`, repeat the expert options of the
-   original `apply`, then add `--migration-history-checked`:
-
-   ```bash
-   "$OCC_CLI" installation upgrade resume "$RUN" --profile "$OCC_PROFILE" \
-     -- --migration-history-checked
-   ```
-
-The resume submits Helm again as the next revision. Helm takes
-`.spec.replicas` back and starts both writers on the candidate image. Remove
-this section when the helper stops the writers without taking the field from
-Helm.
 
 ## Immutable Installation Secrets
 
