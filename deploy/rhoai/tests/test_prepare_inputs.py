@@ -781,7 +781,7 @@ class PrepareInputsTests(unittest.TestCase):
             chart_labels["gateway.envoyproxy.io/owning-gateway-name"],
         )
 
-    def test_kube_api_egress_selects_tenant_bindings_cronjob(self):
+    def test_chart_policy_opens_api_server_port_for_tenant_bindings(self):
         helm = shutil.which("helm")
         if helm is None:
             if os.environ.get("CI"):
@@ -819,20 +819,11 @@ class PrepareInputsTests(unittest.TestCase):
         self.assertEqual(len(cronjobs), 1, "chart rendered no tenant bindings CronJob")
         pod_template = cronjobs[0]["spec"]["jobTemplate"]["spec"]["template"]
         labels = pod_template["metadata"]["labels"]
-        selector = self.yaml_document(
-            RHOAI / "manifests/openshift/base/control-plane/"
-            "control-plane-kube-api-egress.yaml"
-        )["spec"]["podSelector"]
-        # The chart's own policy opens the Service port only. OVN-Kubernetes
-        # checks the translated endpoint, so a CronJob that this policy does
-        # not select ends every run on a timeout and no Namespace gets Ready.
-        for key, value in selector["matchLabels"].items():
-            self.assertEqual(labels.get(key), value)
-        for expression in selector["matchExpressions"]:
-            self.assertEqual(expression["operator"], "In")
-            self.assertIn(labels.get(expression["key"]), expression["values"])
-        # The chart's own policy opens the API server port that prepare-inputs
-        # found, to the Service address and to each endpoint.
+        # The CronJob has no other path to the Kubernetes API: the chart's
+        # own policy must select its Pods and open the API server port that
+        # prepare-inputs found, to the Service address and to each endpoint.
+        # With the chart default, 443, every run ends on a timeout on
+        # OVN-Kubernetes and no Namespace gets Ready.
         result = self.run_command(
             "yq", "eval-all", "-o=json", "-I=0",
             '[select(.kind == "NetworkPolicy" and '
@@ -842,6 +833,8 @@ class PrepareInputsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         policies = json.loads(result.stdout)
         self.assertEqual(len(policies), 1)
+        for key, value in policies[0]["spec"]["podSelector"]["matchLabels"].items():
+            self.assertEqual(labels.get(key), value)
         rule = policies[0]["spec"]["egress"][0]
         self.assertEqual(rule["ports"], [{"protocol": "TCP", "port": 6443}])
         self.assertEqual(
