@@ -46,7 +46,6 @@ oc whoami --show-server
 | `manifests/openshift/`    | Kustomize base stages and `test` overlay: operators, PostgreSQL, admission, OpenShell, control plane, routing. |
 | `manifests/dashboard/`    | Keycloak, dashboard and gateway OIDC values, and dashboard network access.                                     |
 | `manifests/native-admin/` | OCC Agent browser certificate, issuer, ingress, and network policy.                                            |
-| `manifests/widgets/`      | Dashboard widget preview Route and certificate.                                                                |
 | `manifests/agents/`       | Agent deployment procedure.                                                                                    |
 | `manifests/presets/`      | Installation-wide team Agent Presets and their API, worker, and Job mount patches.                             |
 | `scripts/`                | Build, prepare, resolve, and validate helpers; see [SCRIPTS.md](SCRIPTS.md).                                   |
@@ -133,8 +132,7 @@ oc -n agent-sandbox-system rollout status \
 
 # The gateway chart is packaged from the same midstream release as the
 # images: the rhaiv line carries chart changes that are not in the upstream
-# chart, so pulling the upstream chart would mix lines. The chart is named
-# "openshell" from 0.1.9 on (it was "helm-chart" before). Fetch the source
+# chart, so pulling the upstream chart would mix lines. Fetch the source
 # archive by its immutable commit, not the movable tag, and verify the
 # recorded checksum like every other downloaded artifact.
 export OPENSHELL_CHART_COMMIT=ee8defd5dcfac014e6dc24c0f62e5efa256fe9b7
@@ -156,7 +154,6 @@ curl -fL "https://github.com/opendatahub-io/openshell/archive/${OPENSHELL_CHART_
 
 oc create namespace openshell-system --dry-run=client -o yaml | oc apply -f -
 oc apply -f deploy/rhoai/manifests/openshift/base/openshell/openshell-gateway-network-policy.yaml
-oc apply -f deploy/rhoai/manifests/openshift/base/openshell/control-plane-openshell-egress.yaml
 oc apply -f deploy/rhoai/manifests/openshift/base/openshell/openshell-runtimeclass.yaml
 helm upgrade --install openshell-gateway \
   "$OCC_INPUT_DIRECTORY/openshell-charts/openshell-0.1.13.tgz" \
@@ -170,10 +167,7 @@ oc -n openshell-system get pod openshell-gateway-0 \
 oc -n openshell-system get pvc
 ```
 
-The controller egress policy is required: without it, the OCE chart's
-default-deny egress blocks the API and worker from the gateway, and Namespace
-provisioning never completes. Expect the SCC annotation `restricted-v2` and a
-Bound claim.
+Expect the SCC annotation `restricted-v2` and a Bound claim.
 
 The gateway runs in managed workspace mode: OpenShell creates and owns the
 workspace namespaces, and their PVCs live there. `server.workspaceStorageClass`
@@ -277,14 +271,13 @@ for role, password_file, output_file in (
 PY
 ```
 
-Prepare the OpenShift inputs and apply control-plane egress policies:
+Prepare the OpenShift inputs and apply the PostgreSQL egress policy:
 
 ```bash
 source "$OCC_INPUT_DIRECTORY/images.env"
 export OCC_ADMIN_EMAIL='occ-admin@example.test'
 deploy/rhoai/scripts/prepare-inputs
 oc apply -f "$OCC_INPUT_DIRECTORY/control-plane-postgres-egress.yaml"
-oc apply -f "$OCC_INPUT_DIRECTORY/control-plane-kube-api-egress.yaml"
 ```
 
 Review the generated `values.yaml` and `installation.yaml`; they assume
@@ -363,11 +356,7 @@ qualification.
 OCC is the Installation's TokenService
 (`drivers.token_service: {id: occ, configuration: {}}`) and pushes provider
 profiles through the gateway. The `source-control` rule's `gh` and git helper
-binaries are plain network-policy entries and receive no credential. Remove
-the whole rule if you select OpenShell Git transport (`repository.openShell`):
-that selection refuses any `networkPolicies` endpoint on `github.com` or its
-subdomains at startup
-([protected OpenShell Git](../../docs/reference/repository-credentials/protected-openshell-git.md)).
+binaries are plain network-policy entries and receive no credential.
 
 Create the four system Secrets once, then install OCC:
 
@@ -435,8 +424,6 @@ The default Namespace must report `ready`. Sign in to
 `https://$OCC_CONSOLE_HOST/console/login` with `OCC_ADMIN_EMAIL` and the
 password in `$OCC_INPUT_DIRECTORY/initial-admin-password`.
 
-<a id="7-deploy-the-first-agent-and-the-control-ui"></a>
-
 ### 7. Deploy the first Agent and grant access
 
 [Enable private Agent routing](manifests/openshift/README.md#enable-private-agent-routing)
@@ -453,8 +440,6 @@ Then share [Create an Agent in a dedicated Namespace](manifests/agents/create-ag
 
 Follow [OpenShell dashboard setup](manifests/dashboard/README.md) to enable
 dashboard sign-in. Dashboard access has its own client and roles.
-
-<a id="optional-team-claw-keycloak-login"></a>
 
 ## Optional: Sign in to OCC with Keycloak
 
@@ -492,10 +477,10 @@ for grant selection and verification.
   workspace mode. Follow [Connect Team Claw to Slack](manifests/agents/create-team-claw.md#connect-team-claw-to-slack)
   to bind TokenService-managed Credential Sources and select a channel.
 
-- **Widgets**: `scripts/prepare-widget-preview` prepares the preview inputs;
-  apply `manifests/widgets/` for the public Route and its certificate. The Route
-  reaches the Envoy sandbox listener, so Compute's method and header filters
-  apply.
+- **HTML previews**: follow
+  [Enable HTML previews](../../docs/guides/deploy/native-admin.md#enable-html-previews).
+  Its example is for ingress-nginx. This profile has no OpenShift Route for
+  previews.
 
 ## Upgrade
 
@@ -503,8 +488,7 @@ Use `occ installation upgrade` from the reviewed release checkout; do not
 reapply bootstrap. Follow [Upgrade the OCE deployment](UPGRADE.md) to
 resolve the published images, check out their source revision, render the
 owner-only profile with `deploy/rhoai/scripts/prepare-upgrade-profile`, then
-run `plan`, `migration check`, and `apply`. The CLI ships in current
-published releases.
+run `plan`, `migration check`, and `apply`.
 
 ## Verification
 
@@ -512,9 +496,7 @@ published releases.
 python3 -m unittest discover -s deploy/rhoai/tests -v
 oc kustomize deploy/rhoai/manifests/openshift/base
 oc kustomize deploy/rhoai/manifests/openshift/overlays/test
-oc kustomize deploy/rhoai/manifests/openshift/openshell-git
 oc kustomize deploy/rhoai/manifests/openshift/openshell-mtls
-oc kustomize deploy/rhoai/manifests/widgets
 ```
 
 The advisory `Check RHOAI deployment assets` workflow runs these checks when
@@ -539,13 +521,10 @@ or the chart's agent-sandbox preflight fails on the missing CRD.
   router restart, or database failover, run `prepare-inputs refresh` to update
   the discovered addresses and egress inputs without resetting routing,
   approved API clients, the trusted-proxy preset, or admin-launcher settings;
-  it also fills an empty `agentNativeAdmin.domain`. Then apply the updated values,
-  `$OCC_INPUT_DIRECTORY/control-plane-kube-api-egress.yaml`, and the
-  Installation Secret. A stale router snapshot surfaces as API 403 responses
+  it also fills an empty `agentNativeAdmin.domain`. Then apply the updated values
+  and the Installation Secret. A stale router snapshot surfaces as API 403 responses
   with `Production admission requires a direct request or forwarded headers
 from a configured trusted proxy`; run the refresh and reapply the values.
-- The widget preview certificate is a wildcard for the whole apps domain; trust
-  its private CA only on clients that use previews.
 - The cert-manager and PostgreSQL operator subscriptions approve channel
   upgrades automatically; pin them with `installPlanApproval: Manual` and
   approve only the selected CSV, as the Keycloak procedure does, if unattended

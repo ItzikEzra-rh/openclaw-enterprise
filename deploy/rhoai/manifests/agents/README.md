@@ -36,7 +36,6 @@ export TENANT_NAMESPACE="$(oc get namespaces \
   -l "openclaw.dev/namespace=$OCC_NAMESPACE" -o json |
   jq -er '.items | if length == 1 then .[0].metadata.name
     else error("expected one tenant namespace") end')"
-export GATEWAY_NAMESPACE="$TENANT_NAMESPACE"
 
 deploy/rhoai/bin/occ namespace get "$OCC_NAMESPACE"
 ```
@@ -115,11 +114,13 @@ jq --arg name "$AGENT_NAME" \
   "$CONFIGURATION_FILE" > "$OCC_INPUT_DIRECTORY/named-configuration.json"
 export CONFIGURATION_ID="$(deploy/rhoai/bin/occ configuration create \
   --file "$OCC_INPUT_DIRECTORY/named-configuration.json" -o json | jq -r .id)"
+```
 
 To change a saved Configuration, send `occ configuration update ID --file`
-with the values only: `update` refuses the `kind` and `name` fields that
-`create` requires.
+with the values only: `update` refuses the `kind` field that `create`
+requires.
 
+```bash
 jq -n --arg name "$AGENT_NAME" --arg configuration "$CONFIGURATION_ID" \
   --arg source "$SOURCE_ID" \
   '{name: $name, configurationId: $configuration,
@@ -131,84 +132,14 @@ deploy/rhoai/bin/occ agent create --file "$OCC_INPUT_DIRECTORY/agent.json" -o js
   > "$OCC_INPUT_DIRECTORY/agent-response.json"
 
 export AGENT_ID="$(jq -r .id "$OCC_INPUT_DIRECTORY/agent-response.json")"
-export AGENT_PRINCIPAL="$(jq -r .servicePrincipalId \
-  "$OCC_INPUT_DIRECTORY/agent-response.json")"
 export AGENT_SA="agent-$(printf '%s' "$AGENT_ID" | sha256sum |
   awk '{print substr($1, 1, 12)}')"
-export GATEWAY_SA="gateway-${AGENT_SA#agent-}"
-printf 'Agent ID: %s\nAgent ServiceAccount: %s\nGateway ServiceAccount: %s\n' \
-  "$AGENT_ID" "$AGENT_SA" "$GATEWAY_SA"
+printf 'Agent ID: %s\nAgent ServiceAccount: %s\n' "$AGENT_ID" "$AGENT_SA"
 ```
 
-Grant the Agent service principal `operate` on the exact credential source, not
-on the whole Namespace.
-
-```bash
-jq -n '{name: "Use an OpenShell credential source",
-  permissions: [{action: "operate", resourceKind: "credential_source"}]}' \
-  > "$OCC_INPUT_DIRECTORY/credential-source-role.json"
-export ROLE_ID="$(deploy/rhoai/bin/occ iam role create \
-  --file "$OCC_INPUT_DIRECTORY/credential-source-role.json" -o json | jq -r .id)"
-
-jq -n --arg principal "$AGENT_PRINCIPAL" --arg role "$ROLE_ID" \
-  --arg source "$SOURCE_ID" \
-  '{subjectKind: "identity", subjectId: $principal, roleId: $role,
-    resourceKind: "credential_source", resourceId: $source}' \
-  > "$OCC_INPUT_DIRECTORY/credential-source-binding.json"
-deploy/rhoai/bin/occ iam access-binding create \
-  --file "$OCC_INPUT_DIRECTORY/credential-source-binding.json"
-```
-
-## Allow the model endpoint for the Agent
-
-The Configuration keeps the Codex provider at the unreachable
-`http://127.0.0.1:9`, and the Codex Harness calls `api.openai.com` over a route
-the Agent admits. Deployment needs exactly one grant for the bundled Codex
-executable to `api.openai.com` port 443.
-
-The Installation fragment already delegates that grant through its top-level
-`sandboxNetworkPolicyCeiling` (`codex-model-egress` for the `linux/amd64`
-runtime; add the arm64 `aarch64-unknown-linux-musl` Codex path there on arm64
-nodes). Save the matching addition on the Agent before you deploy it. Policy
-editing needs Installation and Agent `administer`; saving an addition needs
-Agent `manage_policy` and SandboxPolicy `update`.
-
-The binary path embeds the runtime's Codex version. When a runtime image bumps
-that version, update the ceiling in the Installation fragment and re-save this
-addition with the new path on every deployed Agent; the offline test suite
-fails on a fragment that no longer matches the runtime Dockerfile's pinned
-version. The update replaces the whole additions list, so include any saved
-additions in the same request when an Agent already has them.
-
-```bash
-export CODEX_BINARY='/app/node_modules/openclaw/node_modules/.pnpm/@openai+codex@0.164.0-linux-x64/node_modules/@openai/codex/vendor/x86_64-unknown-linux-musl/bin/codex'
-deploy/rhoai/bin/occ agent policy editing "$AGENT_ID" --enabled=true
-export POLICY_VERSION="$(deploy/rhoai/bin/occ agent policy get "$AGENT_ID" -o json |
-  jq -er .policy.version)"
-jq -n --argjson version "$POLICY_VERSION" --arg binary "$CODEX_BINARY" '{
-  expectedVersion: $version,
-  additions: [{id: "model-egress", binary: $binary, host: "api.openai.com",
-    ports: [{from: 443, to: 443}]}]}' \
-  > "$OCC_INPUT_DIRECTORY/model-egress.json"
-deploy/rhoai/bin/occ agent policy update "$AGENT_ID" \
-  --file "$OCC_INPUT_DIRECTORY/model-egress.json"
-```
-
-## Allow the Gateway to pull the runtime image
-
-The published runtime comes from public `quay.io`, so this grant is unused
-today; apply it anyway so a future in-cluster build keeps working. The Agent
-Gateway ServiceAccount name derives from the Agent ID before deployment, so
-grant it before requesting the revision. With a private in-cluster runtime
-image, the first Gateway Pod otherwise hits `ImagePullBackOff` and the
-deployment never reaches `succeeded`.
-
-```bash
-oc -n openclaw-system create rolebinding "oce-runtime-pull-${AGENT_SA#agent-}" \
-  --clusterrole=system:image-puller \
-  --serviceaccount="$GATEWAY_NAMESPACE:$GATEWAY_SA" \
-  --dry-run=client -o yaml | oc apply -f -
-```
+Deployment grants the Agent service principal `operate` on the exact
+credential source, and the Source's preset approves the model requests. No
+network grant or Installation ceiling entry is needed.
 
 ## Deploy and verify
 
@@ -220,9 +151,9 @@ Record the returned revision ID. The first deployment creates the
 OpenShell-managed workspace namespace; the gateway's workspace record alone does
 not. The namespace is OpenShell-named and carries the managed-by, gateway-id,
 and sandbox-workspace labels the pinned driver sets; the sandbox-workspace value
-is the workspace name, which reuses this tenant's namespace name. Wait for it
-before the Sandbox Pod needs the runtime image, scoped to this tenant. The wait
-is bounded: on timeout it prints the deployment status and exits.
+is the workspace name, which reuses this tenant's namespace name. Wait for it,
+scoped to this tenant. The wait is bounded: on timeout it prints the deployment
+status and exits.
 
 ```bash
 export DEPLOYMENT_ID='<revision ID returned by deploy>'
@@ -248,20 +179,10 @@ export WORKSPACE_NAMESPACE="$(oc get namespaces \
 : "${WORKSPACE_NAMESPACE:?The first Agent deployment must create the managed workspace namespace}"
 ```
 
-Allow the sandbox identity to pull the runtime image. The `openshell-sandbox`
-ServiceAccount lives in this OpenShell-managed workspace namespace, not the
-tenant namespace.
-
-```bash
-oc -n openclaw-system create rolebinding "oce-runtime-pull-sandbox-${AGENT_SA#agent-}" \
-  --clusterrole=system:image-puller \
-  --serviceaccount="$WORKSPACE_NAMESPACE:openshell-sandbox" \
-  --dry-run=client -o yaml | oc apply -f -
-```
-
-The provider Harness keeps the `openshell-sandbox` ServiceAccount under
-`restricted-v2`; do not replace it with the Agent ServiceAccount. Verify the
-managed identity keeps the default SCC:
+The `openshell-sandbox` ServiceAccount lives in this OpenShell-managed
+workspace namespace, not the tenant namespace. The provider Harness keeps it
+under `restricted-v2`; do not replace it with the Agent ServiceAccount. Verify
+the managed identity keeps the default SCC:
 
 ```bash
 oc auth can-i use scc/restricted-v2 -n "$WORKSPACE_NAMESPACE" \

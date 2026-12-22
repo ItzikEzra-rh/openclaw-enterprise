@@ -2,7 +2,7 @@
 
 Publish an HTTPS endpoint that lets people open an Agent's native UI from OCC.
 OCC checks the user's session and exact Agent grant before relaying traffic to
-the private Agent Gateway. Agent `operate` enables **Open chat** on a compatible
+the private Agent Gateway. Agent `interact` enables **Open chat** on a compatible
 runtime. Agent `administer` enables **Open Agent UI**.
 
 Complete [Deploy and verify](README.md#deploy-and-verify) first. The launcher

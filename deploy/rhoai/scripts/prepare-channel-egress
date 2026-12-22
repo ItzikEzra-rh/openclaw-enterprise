@@ -16,15 +16,6 @@ esac
 for name in values installation; do
   test -f "$OCC_INPUT_DIRECTORY/$name.yaml"
 done
-test -f "$OCE_CHECKOUT/deploy/helm/openclaw-enterprise/templates/channel-egress.yaml" || {
-  echo 'The selected OCE release does not include the managed channel egress fleet.' >&2
-  exit 1
-}
-if [[ -n "$(yq -r '.drivers.compute.configuration.runtime.channels.proxyUrl // ""' "$OCC_INPUT_DIRECTORY/installation.yaml")" ]] ||
-   [[ -n "$(yq -r '.drivers.compute.configuration.runtime.channels.managedProxy // ""' "$OCC_INPUT_DIRECTORY/installation.yaml")" ]]; then
-  echo 'Retired Slack proxy settings are present; remove runtime.channels before enabling managed channel egress.' >&2
-  exit 1
-fi
 
 # The chart renders the channel Gateway and fleet at install time, so the Envoy
 # Gateway controller, its CRDs, and the GatewayClass must exist first. Install

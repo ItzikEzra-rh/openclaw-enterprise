@@ -219,14 +219,6 @@ class UpgradeProfileTests(unittest.TestCase):
             "Keep cluster inputs outside both repositories.", result.stderr
         )
 
-    def test_missing_translator_names_prerequisite(self):
-        (self.checkout / "scripts/upgrade-production").unlink()
-        result = self.prepare()
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("upgrade CLI", result.stderr)
-        self.assertIn("#6504", result.stderr)
-        self.assertFalse((self.inputs / "upgrade-profile.json").exists())
-
     def test_revision_mismatch_refuses(self):
         (self.checkout / "scripts/upgrade-production").write_text("changed\n")
         head = self.commit()

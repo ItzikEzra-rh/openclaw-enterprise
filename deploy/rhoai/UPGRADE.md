@@ -1,16 +1,12 @@
 # Upgrade the OCE deployment
 
 Use `occ installation upgrade` from the reviewed release checkout; do not
-reapply bootstrap. The CLI ships in current published releases, including
-`migration apply` for a separate database migration pause.
+reapply bootstrap.
 
 From this repository (the tooling checkout with `deploy/rhoai`), point
 `OCE_CHECKOUT` at a separate clean release checkout or `git worktree` of this
 repository, resolve the published images, then check out their source revision
 in that release checkout so the command, chart, and images share one commit.
-Keep this tooling checkout at its current revision: a published revision that
-predates this branch would remove `deploy/rhoai/scripts/prepare-upgrade-profile`
-from its working tree.
 
 ```bash
 export OCE_CHECKOUT="<clean release checkout or git worktree>"
@@ -68,47 +64,16 @@ export KUBECONFIG="$OCC_INPUT_DIRECTORY/kubeconfig"
 )
 ```
 
-A runtime image bump changes the Codex binary path, and the image upgrade
-cannot change the Installation: the candidate validation refuses protected
-settings, the model-egress ceiling among them. Raise the ceiling first, then
-plan, then stop the fleet only for `apply`:
+The image upgrade cannot change protected Installation settings. Keep the
+saved `installation.yaml` this profile renders from in sync with the live
+Installation, or `apply` refuses the candidate as a protected change. To
+change the Installation outside an upgrade, follow
+[change the Installation](../../docs/guides/deploy/production-installation-changes.md)
+and patch the Secret with `--type merge`, never with `oc apply`: apply strips
+the `openclaw.dev/installation-id` annotation, and the next upgrade refuses
+the Secret.
 
-- **Raise the model-egress ceiling through the separate Installation
-  change**, not the image upgrade: append the new Codex binary entry, with
-  a distinct id, to `.sandboxNetworkPolicyCeiling` in
-  `$OCC_INPUT_DIRECTORY/installation.yaml`. Do not re-apply the fragment
-  with the README's deep merge: it resets the merged harness address. Then
-  follow
-  [change the Installation](../../docs/guides/deploy/production-installation-changes.md)
-  (validate, recompute the checksum, patch the Installation Secret, and
-  restart the API and worker). Patch the Secret with `--type merge` from a
-  `jq`-wrapped document, never with `oc apply`: apply strips the
-  `openclaw.dev/installation-id` annotation, and the next upgrade refuses
-  the Secret:
-
-  ```bash
-  OCC_INSTALLATION_CHECKSUM="$(sha256sum "$OCC_INPUT_DIRECTORY/installation.yaml" | cut -d ' ' -f 1)"
-  yq -i ".controlPlane.installationChecksum = strenv(OCC_INSTALLATION_CHECKSUM)" \
-    "$OCC_INPUT_DIRECTORY/values.yaml"
-  jq -n --arg key "installation.yaml" --rawfile document "$OCC_INPUT_DIRECTORY/installation.yaml" \
-    '{data: {($key): ($document | @base64)}}' |
-    oc -n openclaw-system patch secret occ-installation-startup \
-      --type merge --patch-file /dev/stdin
-  oc -n openclaw-system rollout restart \
-    deployment/openclaw-enterprise-api deployment/openclaw-enterprise-worker
-  ```
-
-  Keep the saved `installation.yaml` this
-  profile renders from in sync with the live Installation, or `apply`
-  refuses the candidate as a protected change. If the Installation Secret
-  is immutable, the in-place patch cannot apply: stage a successor Secret
-  carrying the ceiling-raised Installation, copy the predecessor's
-  `openclaw.dev/installation-id` annotation onto it as the
-  [immutable upgrade flow](../../docs/guides/deploy/immutable-installation-upgrade.md)
-  does, and switch `installation.secretName` to it, keeping that change
-  outside the image-upgrade window.
-
-Then run the planning checks from `$OCE_CHECKOUT`, which the CLI requires
+Run the planning checks from `$OCE_CHECKOUT`, which the CLI requires
 as its working directory. `plan` is offline. `migration check` creates a
 temporary Job, applies no SQL, and confirms the Job's cleanup before
 reporting; `cleanup-preflight` reconciles an interrupted run. `preflight`
@@ -125,9 +90,7 @@ cd "$OCE_CHECKOUT"
 
 A migration can refuse to run while an Agent has an active revision.
 `migration check` and `preflight` then exit 1 and name each running Agent
-with `Stop Agent`. For example, migration 0154
-(`MIGRATION_SANDBOX_NETWORK_POLICY_PENDING`) named every running Agent of an
-OpenShell Installation. `preflight` checks the startup of the candidate
+with `Stop Agent`. `preflight` checks the startup of the candidate
 controller before it reports the migration: `preflight-api.log` and
 `preflight-worker.log` in its evidence directory end with
 `installation-startup-ready`. If the `Stop Agent` lines are the only
@@ -136,11 +99,7 @@ run `apply` only after both pass.
 
 If `plan` refuses a setting that the new release retires,
 [include the reviewed setting](../../docs/guides/deploy/production-upgrade.md#include-reviewed-settings)
-as a candidate Installation. For example, `Retired Codex catalog` means that
-the Installation still sets `catalogSource: openai-curated` on the
-`codex-plugin` Driver. In that case, check
-[hosted discovery connectivity](../../docs/guides/deploy/installation-profiles.md#hosted-discovery-connectivity)
-and set `catalogSource: hosted` in the copy:
+as a candidate Installation. Change only that setting in a copy:
 
 ```bash
 cp "$OCC_INPUT_DIRECTORY/installation.yaml" "$OCC_INPUT_DIRECTORY/candidate-installation.yaml"
@@ -238,11 +197,7 @@ must exist. A dangling reference fails the startup preflight with
 in cluster events. See
 [Run production image upgrades with the CLI](../../docs/guides/deploy/production-upgrade-command.md).
 
-After the upgrade, re-save and redeploy each stopped Agent: re-save its
-model-egress policy addition with the new binary path (the save is refused
-while the addition sits outside the live ceiling), then deploy it again and
-verify a model turn. Follow
-[Allow the model endpoint for the Agent](manifests/agents/README.md#allow-the-model-endpoint-for-the-agent).
+After the upgrade, deploy each stopped Agent again and verify a model turn.
 The recorded revision drives the retention; the CLI skips it silently when
 the flag value is empty, so deploy every recorded Agent from the file:
 
