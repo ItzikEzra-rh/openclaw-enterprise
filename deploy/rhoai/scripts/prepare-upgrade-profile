@@ -30,12 +30,6 @@ if find "$inputs" -maxdepth 0 \( -perm -g+w -o -perm -o+w \) | grep -q . || ! [[
   exit 1
 fi
 
-# The upgrade CLI refuses a checkout without its translator, so fail here with the reason.
-if [[ ! -f "$source_checkout/scripts/upgrade-production" ]]; then
-  echo 'The reviewed release checkout has no upgrade CLI translator (scripts/upgrade-production).' >&2
-  echo 'Use a current published release, whose checkout provides the upgrade CLI (openclaw/openclaw-enterprise#6504).' >&2
-  exit 1
-fi
 occ=${OCC_BIN:-$repository/bin/occ}
 [[ -f "$occ" && -x "$occ" ]] ||
   { echo "Missing executable $occ; run deploy/rhoai/scripts/build-occ first." >&2; exit 1; }

@@ -86,11 +86,10 @@ for name in values installation; do
     fi
   fi
 done
-for name in control-plane-postgres-egress control-plane-kube-api-egress; do
-  if [[ ! -e "$OCC_INPUT_DIRECTORY/$name.yaml" ]]; then
-    install -m 600 "$repository/manifests/openshift/base/control-plane/$name.yaml" "$OCC_INPUT_DIRECTORY/$name.yaml"
-  fi
-done
+if [[ ! -e "$OCC_INPUT_DIRECTORY/control-plane-postgres-egress.yaml" ]]; then
+  install -m 600 "$repository/manifests/openshift/base/control-plane/control-plane-postgres-egress.yaml" \
+    "$OCC_INPUT_DIRECTORY/control-plane-postgres-egress.yaml"
+fi
 
 if [[ "$mode" == bootstrap ]]; then
   yq -i '.images.controller = strenv(CONTROLLER_IMAGE) |
@@ -127,8 +126,8 @@ if [[ "$mode" == bootstrap ]]; then
     .drivers.compute.configuration.runtime.gatewayNodeSelector = {"oce-role":"control"}' \
     "$OCC_INPUT_DIRECTORY/installation.yaml"
   # Initial install keeps the launcher off until private routing and admin HTTPS are ready.
-  # Configure it after Agent deployment; an OAuth Route alone is insufficient.
-  # See deploy/rhoai/README.md#other-profiles. The private Gateway hostname is
+  # Configure it after Agent deployment.
+  # See deploy/rhoai/manifests/agents/native-admin.md. The private Gateway hostname is
   # written now so enabling routing later never derives the short ".svc" form.
   yq -i '.agentNativeAdmin.enabled = false |
     .gatewayRouting.enabled = false |
@@ -152,19 +151,14 @@ else
     "$OCC_INPUT_DIRECTORY/values.yaml"
 fi
 
-# The chart refuses the retired sharedCookieDomain and requires an Agent DNS
-# suffix that shares the Console's cookie scope, even with the launcher off.
-# Keep a domain from retained values; otherwise use agents.<Console parent>.
-yq -i 'del(.agentNativeAdmin.sharedCookieDomain)' "$OCC_INPUT_DIRECTORY/values.yaml"
+# The chart requires an Agent DNS suffix that shares the Console's cookie
+# scope, even with the launcher off. Keep a domain that values.yaml already
+# sets; otherwise use agents.<Console parent>.
 if [[ "$values_copied" == true ]] ||
   ! yq -e '(.agentNativeAdmin.domain // "") != ""' "$OCC_INPUT_DIRECTORY/values.yaml" >/dev/null 2>&1; then
   yq -i '.agentNativeAdmin.domain = (.auth.baseUrl | sub("^https://"; "") |
     sub("[:/].*$"; "") | sub("^[^.]+[.]"; "agents."))' "$OCC_INPUT_DIRECTORY/values.yaml"
 fi
-
-yq -i '.spec.egress[0].to = (load(strenv(OCC_INPUT_DIRECTORY) + "/api-cidrs.json") | map({"ipBlock":{"cidr":.}})) |
-  .spec.egress[0].ports = load(strenv(OCC_INPUT_DIRECTORY) + "/api-ports.json")' \
-  "$OCC_INPUT_DIRECTORY/control-plane-kube-api-egress.yaml"
 
 if [[ "$mode" == refresh ]]; then
   checksum=$(sha256sum "$OCC_INPUT_DIRECTORY/installation.yaml" | cut -d ' ' -f 1)
@@ -175,4 +169,4 @@ else
   printf 'The OCC admin launcher starts disabled; configure it after deploying the Agent.\n'
 fi
 printf 'No cluster resources were changed.\n'
-printf 'See deploy/rhoai/README.md#other-profiles.\n'
+printf 'See deploy/rhoai/manifests/agents/native-admin.md.\n'

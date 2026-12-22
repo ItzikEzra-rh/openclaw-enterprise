@@ -13,11 +13,9 @@ on:
       - .github/workflows/rhoai-manifests.yml
       - deploy/rhoai/**
       - apps/controller/src/composition/installation-config.ts
-      - apps/controller/src/drivers/sandbox/openshell/codex-artifacts.ts
       - cmd/occ/**
       - deploy/examples/production/**
       - deploy/helm/openclaw-enterprise/**
-      - deploy/runtime/Dockerfile
       - deploy/runtime/openclaw-source.json
       - scripts/upgrade-production
       - scripts/upgrade-production-images
@@ -27,11 +25,9 @@ on:
       - .github/workflows/rhoai-manifests.yml
       - deploy/rhoai/**
       - apps/controller/src/composition/installation-config.ts
-      - apps/controller/src/drivers/sandbox/openshell/codex-artifacts.ts
       - cmd/occ/**
       - deploy/examples/production/**
       - deploy/helm/openclaw-enterprise/**
-      - deploy/runtime/Dockerfile
       - deploy/runtime/openclaw-source.json
       - scripts/upgrade-production
       - scripts/upgrade-production-images
@@ -93,11 +89,9 @@ jobs:
         run: |
           for path in \
             apps/controller/src/composition/installation-config.ts \
-            apps/controller/src/drivers/sandbox/openshell/codex-artifacts.ts \
             cmd/occ \
             deploy/examples/production \
             deploy/helm/openclaw-enterprise \
-            deploy/runtime/Dockerfile \
             deploy/runtime/openclaw-source.json \
             scripts/upgrade-production \
             scripts/upgrade-production-images; do
@@ -108,8 +102,6 @@ jobs:
           for directory in \
             deploy/rhoai/manifests/openshift/base \
             deploy/rhoai/manifests/openshift/overlays/test \
-            deploy/rhoai/manifests/openshift/openshell-git \
-            deploy/rhoai/manifests/openshift/openshell-mtls \
-            deploy/rhoai/manifests/widgets; do
+            deploy/rhoai/manifests/openshift/openshell-mtls; do
             kustomize build "$directory" > /dev/null
           done

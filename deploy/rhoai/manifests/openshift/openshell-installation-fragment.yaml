@@ -77,12 +77,3 @@ drivers:
   credential_proxy:
     id: openshell-sandbox
     implementation: openshell
-# Delegates the Agent-side model-egress addition the agents flow saves per Agent.
-# The bundled Codex executable is architecture-specific; add the aarch64 path on arm64.
-sandboxNetworkPolicyCeiling:
-  - id: codex-model-egress
-    binary: /app/node_modules/openclaw/node_modules/.pnpm/@openai+codex@0.164.0-linux-x64/node_modules/@openai/codex/vendor/x86_64-unknown-linux-musl/bin/codex
-    host: api.openai.com
-    ports:
-      - from: 443
-        to: 443

@@ -5,9 +5,7 @@ HTTPS model endpoint whose base URL ends in `/v1`. The endpoint is approved
 once as a connection template, the key is enrolled once as a static credential
 source, and every Agent in the Namespace selects the same source. Complete
 [Enable private Agent routing](../openshift/README.md#enable-private-agent-routing)
-first: the Installation change below renders correct gateway policies only for
-Namespaces provisioned after routing is enabled, so create the Agent Namespace
-after that step, not before.
+first, and create the Agent Namespace after that step, not before.
 
 Set the shared identifiers once:
 
@@ -29,7 +27,6 @@ until oc get namespaces -l "openclaw.dev/namespace=$OCC_NAMESPACE" \
 export TENANT_NAMESPACE="$(oc get namespaces \
   -l "openclaw.dev/namespace=$OCC_NAMESPACE" -o json |
   jq -er '.items[0].metadata.name')"
-export GATEWAY_NAMESPACE="$TENANT_NAMESPACE"
 ```
 
 Attach the tenant to the private Gateway and apply the tenant grants, exactly
@@ -75,29 +72,8 @@ rm -f "$OCC_INPUT_DIRECTORY/model-source.json"
 
 Expect the source `STATE` to be `ready`.
 
-## Set the Installation model default and egress ceiling
-
-Once per endpoint, set the default Harness model provider and permit the model
-egress for the native runtime. The native OpenClaw runtime calls the endpoint
-with `/usr/local/bin/node`. The `modelProvider` sits under
-`drivers.compute.configuration.runtime`; `sandboxNetworkPolicyCeiling` is a
-top-level Installation field ([sandbox policies](../../../../docs/reference/sandbox-policies.md)).
-A merge into the wrong nesting writes no ceiling and the deploys fail on the
-unpermitted model egress.
-
-```bash
-yq -i '.drivers.compute.configuration.runtime.modelProvider = {
-  "protocol": "openai-completions", "baseUrl": strenv(MODEL_ENDPOINT_BASE_URL),
-  "supportsStandaloneWebSearch": false} |
-  .sandboxNetworkPolicyCeiling += {"id": "native-model-egress",
-    "binary": "/usr/local/bin/node", "host": strenv(MODEL_ENDPOINT_HOST),
-    "ports": [{"from": 443, "to": 443}]}' \
-  "$OCC_INPUT_DIRECTORY/installation.yaml"
-deploy/rhoai/scripts/validate-installation "$OCC_INPUT_DIRECTORY/installation.yaml"
-```
-
-Replace the startup Secret and restart OCC with the same patch and rollout
-commands as [Enable private Agent routing](../openshift/README.md#enable-private-agent-routing).
+The template approves the model request for every process in the Sandbox. No
+Installation ceiling entry or per-Agent network grant is needed.
 
 ## Create the Configuration
 
@@ -159,12 +135,10 @@ deploy/rhoai/bin/occ configuration create \
 
 Keep the document free of the Codex plugin entry; native Agents use no plugin.
 
-## Create the Agent and admit its identities
+## Create the Agent and deploy
 
-Create the Agent bound to the source, then follow
-[Create the Configuration and Agent](README.md#create-the-configuration-and-agent)
-from the IAM binding onward for the exact same grants: the source `operate`
-binding, the Gateway SCC admission, and the image-pull grants.
+Create the Agent bound to the source, then deploy it. Deployment grants the
+Agent service principal `operate` on the source.
 
 ```bash
 jq -n --arg configuration "$(cat "$OCC_INPUT_DIRECTORY/native-configuration-id")" \
@@ -178,31 +152,13 @@ jq -n --arg configuration "$(cat "$OCC_INPUT_DIRECTORY/native-configuration-id")
 deploy/rhoai/bin/occ agent create --file "$OCC_INPUT_DIRECTORY/native-agent.json" \
   -o json > "$OCC_INPUT_DIRECTORY/native-agent-response.json"
 export AGENT_ID="$(jq -r .id "$OCC_INPUT_DIRECTORY/native-agent-response.json")"
-```
-
-## Save the model egress grant and deploy
-
-Save the per-Agent network grant for the endpoint before deploying. The
-addition must match the ceiling entry: the native binary, the endpoint host,
-and port 443.
-
-```bash
-deploy/rhoai/bin/occ agent policy editing "$AGENT_ID" --enabled=true
-export POLICY_VERSION="$(deploy/rhoai/bin/occ agent policy get "$AGENT_ID" \
-  -o json | jq -er .policy.version)"
-jq -n --argjson version "$POLICY_VERSION" \
-    --arg host "$MODEL_ENDPOINT_HOST" \
-  '{expectedVersion: $version, additions: [{id: "model-egress",
-    binary: "/usr/local/bin/node", host: $host,
-    ports: [{from: 443, to: 443}]}]}' \
-  > "$OCC_INPUT_DIRECTORY/native-model-egress.json"
-deploy/rhoai/bin/occ agent policy update "$AGENT_ID" \
-  --file "$OCC_INPUT_DIRECTORY/native-model-egress.json"
+export AGENT_SA="agent-$(printf '%s' "$AGENT_ID" | sha256sum |
+  awk '{print substr($1, 1, 12)}')"
 deploy/rhoai/bin/occ agent deploy "$AGENT_ID"
 ```
 
-The deploy needs no Harness overrides: the revision inherits the Installation
-model provider set above.
+The deploy needs no Harness overrides: the revision takes the model provider
+from the Agent Configuration.
 
 ## Verify
 

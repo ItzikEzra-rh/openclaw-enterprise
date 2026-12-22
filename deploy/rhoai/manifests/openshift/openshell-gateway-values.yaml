@@ -27,7 +27,7 @@ server:
       resourceAdmission:
         enabled: false
       workspaceMode: managed
-# OpenShell 0.1.5 rejects Sandbox template labels unless the operator allows them.
+# OpenShell rejects Sandbox template labels unless the operator allows them.
 # Images: Red Hat Konflux builds of the v0.1.13-rhaiv.1 midstream release
 # (opendatahub-io/openshell), published on quay.io/opendatahub.
 gatewayConfig:

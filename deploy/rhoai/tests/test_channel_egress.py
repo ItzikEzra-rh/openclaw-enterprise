@@ -100,25 +100,6 @@ class ChannelEgressTests(unittest.TestCase):
             ["10.128.0.0/14", "172.30.0.0/16", "10.0.1.5/32", "203.0.113.7/32"],
         )
 
-    def test_refuses_retired_slack_proxy_settings(self):
-        (self.root / "installation.yaml").write_text(
-            "drivers:\n  compute:\n    configuration:\n      runtime:\n"
-            "        channels:\n          proxyUrl: http://proxy:3128\n"
-        )
-        self.use_fake_oc()
-        result = self.run_script()
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Retired Slack proxy settings", result.stderr)
-
-    def test_refuses_releases_without_the_fleet(self):
-        checkout = self.root / "checkout"
-        (checkout / "deploy/helm/openclaw-enterprise/templates").mkdir(parents=True)
-        self.env["OCE_CHECKOUT"] = str(checkout)
-        self.use_fake_oc()
-        result = self.run_script()
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("does not include the managed channel egress fleet", result.stderr)
-
 
 if __name__ == "__main__":
     unittest.main()

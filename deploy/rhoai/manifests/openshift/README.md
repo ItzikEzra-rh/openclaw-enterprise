@@ -11,9 +11,8 @@ deploy/rhoai/manifests/openshift/
 │   ├── kustomization.yaml         All base resources for inspection
 │   └── operators/, database/, admission/, openshell/, control-plane/, routing/
 ├── overlays/test/                 Test profile, with a Kustomization for each stage
-├── openshell-git/                 Optional service-CA resources for protected Git
 ├── openshell-mtls/                mTLS gateway profile and dashboard values
-└── ../../scripts/                 prepare-kustomize, verify-images, resolve-images, grant-tenant-access
+└── ../../scripts/                 prepare-kustomize, resolve-images, grant-tenant-access
 ```
 
 Render one stage directly:
@@ -29,14 +28,14 @@ oc kustomize deploy/rhoai/manifests/openshift/overlays/test/operators
 | `operators`     | PostgreSQL and cert-manager Namespaces, OperatorGroups, Subscriptions                 | Verify the pinned catalog entries.                                               |
 | `database`      | PostgreSQL cluster                                                                    | Wait for the PostgreSQL Operator and CRD.                                        |
 | `admission`     | Control-plane Namespace                                                               | None. OCE Pods use the stock `restricted-v2` SCC.                                |
-| `openshell`     | OpenShell Namespace, RuntimeClass, ingress and controller egress policies             | Apply admission first; verify node labels and OpenShell pins.                    |
-| `control-plane` | PostgreSQL/API egress, Console Route                                                  | Run `prepare-inputs`; prepare `console-route.yaml` with this cluster's hostname. |
+| `openshell`     | OpenShell Namespace, RuntimeClass, gateway ingress policy                             | Apply admission first; verify node labels and OpenShell pins.                    |
+| `control-plane` | PostgreSQL egress, Console Route                                                      | Run `prepare-inputs`; prepare `console-route.yaml` with this cluster's hostname. |
 | `routing`       | Envoy Namespace, exact controller SCC grants, GatewayClass, supervisor ingress policy | Verify Gateway API compatibility and select the Helm chart version.              |
 
 Apply dependent stages in this order, with readiness checks between them. Apply
 the OpenShell ingress policy before its Helm release. The routing stage supplies
 the controller SCC grants before Envoy starts; its GatewayClass becomes accepted
-after Envoy is running. Builds, Helm releases, SQL initialization, and endpoint
+after Envoy is running. Helm releases, SQL initialization, and endpoint
 discovery stay in the deployment guide and the OCE installation documentation.
 
 ## Prepare and apply a stage
@@ -206,18 +205,10 @@ oc create clusterrolebinding oce-openclaw-tenant-bindings \
 From now on, a Namespace that OCC creates becomes **Ready** within about a
 minute, with no grant command. A Namespace on an existing OpenShift namespace
 still needs
-[manual preparation](../../agents/dedicated-namespaces.md#prepare-the-backing-namespace).
-
-<a id="control-ui-route"></a>
+[manual preparation](../agents/dedicated-namespaces.md#prepare-the-backing-namespace).
 
 ## Enable Agent browser access through OCC
 
 After private routing is ready, follow [Enable OCC browser access](../agents/native-admin.md)
 to publish the Agent HTTPS endpoint through the OCC API and enable browser
 access on the Agent. [Grant access in OCE IAM](../agents/user-onboarding.md).
-
-## Optional OpenShell Git resources
-
-The optional `openshell-git/` resources prepare OpenShift service-CA objects for
-protected Git access. Their Helm fragments need private inputs and an explicit
-rollout after the mTLS cutover.
