@@ -4,13 +4,13 @@ lockfileVendor: redhat
 arches:
 - arch: aarch64
   packages:
-  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/aarch64/Packages/e/expat-2.11.0-1.hum1.aarch64.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/aarch64/Packages/e/expat-2.11.0-1.1.hum1.aarch64.rpm
     repoid: public-hummingbird-aarch64-rpms
-    size: 147325
-    checksum: sha256:775da7bc2668da1312d4ac2340a50595f4ed00a934fe4e74949370eeaae83b46
+    size: 147337
+    checksum: sha256:2b5f673582cfe3002b4a63e432b095d95c0b49f600fd676af4610eddb973034d
     name: expat
-    evr: 2.11.0-1.hum1
-    sourcerpm: expat-2.11.0-1.hum1.src.rpm
+    evr: 2.11.0-1.1.hum1
+    sourcerpm: expat-2.11.0-1.1.hum1.src.rpm
   - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/aarch64/Packages/g/git-core-2.56.1-1.1.hum1.aarch64.rpm
     repoid: public-hummingbird-aarch64-rpms
     size: 6015620
@@ -61,12 +61,12 @@ arches:
     evr: 2:1.35-10.1.hum1
     sourcerpm: tar-1.35-10.1.hum1.src.rpm
   source:
-  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/e/expat-2.11.0-1.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/e/expat-2.11.0-1.1.hum1.src.rpm
     repoid: public-hummingbird-source-rpms
-    size: 933358
-    checksum: sha256:4a53caed065321e38ca80225ac783cd281417760c26fa497c6f965b7a34a0014
+    size: 935121
+    checksum: sha256:8be3bfd54cc1f171bdfc484dfb5d9f61ea6b6a9b1571a60a4ed1f88ac3e3684e
     name: expat
-    evr: 2.11.0-1.hum1
+    evr: 2.11.0-1.1.hum1
   - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/g/git-2.56.1-1.1.hum1.src.rpm
     repoid: public-hummingbird-source-rpms
     size: 8586315
@@ -106,13 +106,13 @@ arches:
   module_metadata: []
 - arch: x86_64
   packages:
-  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/x86_64/Packages/e/expat-2.11.0-1.hum1.x86_64.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/x86_64/Packages/e/expat-2.11.0-1.1.hum1.x86_64.rpm
     repoid: public-hummingbird-x86_64-rpms
-    size: 154529
-    checksum: sha256:3b3c2e6785476b1e858599b6810e0e0717e327538d4d1be6e9d4065996da4345
+    size: 154839
+    checksum: sha256:59ace269f4e445fe0db67f7358b2e3f22f776128efe4f57f5759205e74d65d4c
     name: expat
-    evr: 2.11.0-1.hum1
-    sourcerpm: expat-2.11.0-1.hum1.src.rpm
+    evr: 2.11.0-1.1.hum1
+    sourcerpm: expat-2.11.0-1.1.hum1.src.rpm
   - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/x86_64/Packages/g/git-core-2.56.1-1.1.hum1.x86_64.rpm
     repoid: public-hummingbird-x86_64-rpms
     size: 6066728
@@ -163,12 +163,12 @@ arches:
     evr: 2:1.35-10.1.hum1
     sourcerpm: tar-1.35-10.1.hum1.src.rpm
   source:
-  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/e/expat-2.11.0-1.hum1.src.rpm
+  - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/e/expat-2.11.0-1.1.hum1.src.rpm
     repoid: public-hummingbird-source-rpms
-    size: 933358
-    checksum: sha256:4a53caed065321e38ca80225ac783cd281417760c26fa497c6f965b7a34a0014
+    size: 935121
+    checksum: sha256:8be3bfd54cc1f171bdfc484dfb5d9f61ea6b6a9b1571a60a4ed1f88ac3e3684e
     name: expat
-    evr: 2.11.0-1.hum1
+    evr: 2.11.0-1.1.hum1
   - url: https://packages.redhat.com/api/pulp-content/public-hummingbird/source/Packages/g/git-2.56.1-1.1.hum1.src.rpm
     repoid: public-hummingbird-source-rpms
     size: 8586315
