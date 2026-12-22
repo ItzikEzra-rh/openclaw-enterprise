@@ -19,7 +19,10 @@ upstream images do not acquire this theme automatically.
 `redclaw/` contains `theme.json`, `logo.png`, `favicon.png`, and `touch.png`.
 The logo is transparent outside its circular badge. The manifest uses the
 [Red Hat brand palette](https://www.redhat.com/en/about/brand/standards/color).
-All four files are public assets and must remain free of credentials.
+The same artwork applies in Light and Dark. The Dark palette uses charcoal
+surfaces, a lighter Red Hat red for primary actions, and blue for links and
+keyboard focus. All four files are public assets and must remain free of
+credentials.
 
 The console-theme recipe patch installs the directory at
 `/etc/openclaw/console-theme` in both final controller stages and sets
@@ -67,9 +70,12 @@ docker exec -i "$CONTROLLER_CONTAINER" node --input-type=module \
   < deploy/branding/verify-image.mjs
 ```
 
-The verifier checks the image default, public HTML and CSS, exact image bytes,
-private manifest refusal, and unchanged API JSON errors. Also check a deliberate
-operator replacement and refusal of an invalid bundle. Before merging image
+The verifier checks the image default, public HTML and CSS for both palettes,
+exact image bytes, private manifest refusal, and unchanged API JSON errors.
+Open **Settings → Browser preferences** and check **Light**, **Dark**, and
+**System** with the device set to Dark. Check primary actions, links, keyboard
+focus rings, and status messages. Also check a deliberate operator replacement
+and refusal of an invalid bundle. Before merging image
 recipe changes, complete the repository's
 [native image verification](../../.agents/skills/local-dev/references/image-version-verification.md).
 Local single-architecture checks do not replace that workflow. Publishing images
