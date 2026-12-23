@@ -6,7 +6,7 @@
     "minimumReleaseAgeStrict": true
   },
   "approvalsSha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
-  "sha256": "15aaec119cccab51a8ab98c085d10469e3a68f87ffe8f2689deee4222da8b924",
+  "sha256": "47a3a4922fc236321ff7a71e06e5472e7999d510b7340fbb5b4e633028951f03",
   "times": {
     "@azure/abort-controller": {
       "2.2.0": "2026-07-13T19:11:00.668Z"
@@ -250,6 +250,9 @@
     },
     "@grpc/proto-loader": {
       "0.8.1": "2026-05-07T22:16:48.216Z"
+    },
+    "@handlebars/parser": {
+      "2.2.4": "2026-10-07T16:31:24.463Z"
     },
     "@humanfs/core": {
       "0.19.2": "2026-04-17T20:51:11.882Z"
