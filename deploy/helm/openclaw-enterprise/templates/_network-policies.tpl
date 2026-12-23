@@ -204,13 +204,19 @@ An IPv4-mapped IPv6 except under an IPv4 cidr counts as a family mismatch here, 
 
 {{/* Keep both selectors in one peer so DNS access requires both to match. */}}
 {{- define "openclaw.networkPolicy.dnsEgress" -}}
+{{- $dnsLabels := dict -}}
+{{- range $key, $value := .Values.dns.podLabels -}}
+{{- if and (kindIs "string" $value) (ne $value "") -}}
+{{- $_ := set $dnsLabels $key $value -}}
+{{- end -}}
+{{- end -}}
 - to:
     - namespaceSelector:
         matchLabels:
           kubernetes.io/metadata.name: {{ .Values.dns.namespace | quote }}
       podSelector:
         matchLabels:
-          {{- include "openclaw.networkPolicy.matchLabels" (dict "name" "dns.podLabels" "value" .Values.dns.podLabels) | nindent 10 }}
+          {{- include "openclaw.networkPolicy.matchLabels" (dict "name" "dns.podLabels" "value" $dnsLabels) | nindent 10 }}
   ports:
     - { protocol: UDP, port: 53 }
     - { protocol: TCP, port: 53 }
