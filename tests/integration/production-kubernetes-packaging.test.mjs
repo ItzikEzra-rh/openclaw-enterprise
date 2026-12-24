@@ -784,6 +784,44 @@ test(
         );
       }
     }
+
+    // An empty value is a placeholder for an absent label. Keep that boundary as
+    // DoesNotExist instead of dropping the key and widening the DNS peer.
+    const emptyLabelObjects = await renderObjects({
+      "dns.namespace": "openshift-dns",
+      "dns.podLabels.k8s-app": "",
+      "dns.podLabels.dns\\.operator\\.openshift\\.io/daemonset-dns": "default",
+    });
+    const emptyLabelPolicy = findResource(
+      emptyLabelObjects,
+      "NetworkPolicy",
+      "openclaw-enterprise-dependency-egress",
+    );
+    assert.deepEqual(emptyLabelPolicy.spec.egress[0].to[0].podSelector, {
+      matchLabels: { "dns.operator.openshift.io/daemonset-dns": "default" },
+      matchExpressions: [{ key: "k8s-app", operator: "DoesNotExist" }],
+    });
+
+    const onlyEmptyObjects = await renderObjects({
+      "dns.namespace": "openshift-dns",
+      "dns.podLabels.k8s-app": "",
+    });
+    const onlyEmptyPolicy = findResource(
+      onlyEmptyObjects,
+      "NetworkPolicy",
+      "openclaw-enterprise-dependency-egress",
+    );
+    assert.deepEqual(onlyEmptyPolicy.spec.egress[0].to[0].podSelector, {
+      matchExpressions: [{ key: "k8s-app", operator: "DoesNotExist" }],
+    });
+
+    await assert.rejects(
+      renderObjects({
+        "dns.namespace": "openshift-dns",
+        "dns.podLabels.k8s-app": 1,
+      }),
+      /dns\.podLabels label values must be strings/,
+    );
   },
 );
 

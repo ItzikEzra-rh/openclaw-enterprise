@@ -202,11 +202,18 @@ An IPv4-mapped IPv6 except under an IPv4 cidr counts as a family mismatch here, 
 {{- toYaml .value -}}
 {{- end -}}
 
-{{/* Keep both selectors in one peer so DNS access requires both to match. */}}
+{{/* Keep both selectors in one peer so DNS access requires both to match. An empty value means the label must be absent; dropping it would widen the selector to every value. */}}
 {{- define "openclaw.networkPolicy.dnsEgress" -}}
 {{- $dnsLabels := dict -}}
+{{- $dnsExpressions := list -}}
 {{- range $key, $value := .Values.dns.podLabels -}}
-{{- if and (kindIs "string" $value) (ne $value "") -}}
+{{- include "openclaw.networkPolicy.labelKey" (dict "name" "dns.podLabels" "key" $key) -}}
+{{- if not (kindIs "string" $value) -}}
+{{- fail "dns.podLabels label values must be strings" -}}
+{{- end -}}
+{{- if eq $value "" -}}
+{{- $dnsExpressions = append $dnsExpressions (dict "key" $key "operator" "DoesNotExist") -}}
+{{- else -}}
 {{- $_ := set $dnsLabels $key $value -}}
 {{- end -}}
 {{- end -}}
@@ -215,8 +222,14 @@ An IPv4-mapped IPv6 except under an IPv4 cidr counts as a family mismatch here, 
         matchLabels:
           kubernetes.io/metadata.name: {{ .Values.dns.namespace | quote }}
       podSelector:
+        {{- if $dnsLabels }}
         matchLabels:
           {{- include "openclaw.networkPolicy.matchLabels" (dict "name" "dns.podLabels" "value" $dnsLabels) | nindent 10 }}
+        {{- end }}
+        {{- if $dnsExpressions }}
+        matchExpressions:
+          {{- toYaml $dnsExpressions | nindent 10 }}
+        {{- end }}
   ports:
     - { protocol: UDP, port: 53 }
     - { protocol: TCP, port: 53 }
